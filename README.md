@@ -23,7 +23,7 @@ A Cloudflare Workers + Workers Static Assets application. The dashboard UI is se
 - Product name: **Sendvanta**; publisher label: **Sandeep Developments**.
 - Production dashboard uses the Ocean Blue theme; `/login` is the matching animated sign-in page.
 - Separate public legal pages: `/terms` and `/privacy`. These are initial product-policy drafts and must be reviewed by qualified counsel before public launch.
-- Google OAuth callback remains `https://resend.s-d.us.ci/auth/google/callback`; the production hostname has not been renamed.
+- Google OAuth callback remains `https://sendvanta.s-d.us.ci/auth/google/callback`; the production hostname has not been renamed.
 
 ## Cloudflare Turnstile setup
 
@@ -44,7 +44,7 @@ Gmail API sending is not a general-purpose bulk marketing service. Obtain approp
 ## Not yet implemented
 
 The following product areas remain out of scope / not yet implemented:
-- Template-variable rendering, HTML template sending and template-to-API integration.
+- Built-in shared transactional templates and user-owned plain-text templates can be selected in Compose or sent through the Email API with template variables.
 - Contact import/export, list segmentation, consent evidence capture, public unsubscribe pages and campaign controls.
 - Dedicated email-delivery/bounce webhooks and analytics.
 
@@ -53,17 +53,17 @@ This project should not be described as a complete Resend replacement until thes
 ## Product APIs and email authentication
 
 - Dashboard API-key management: `GET/POST /api/keys`, `DELETE /api/keys/:id`. Raw keys are shown once; only SHA-256 hashes are stored.
-- Email API: `POST /v1/emails` with `Authorization: Bearer sv_live_...` and JSON `{ "to": "recipient@example.com", "subject": "Hello", "text": "Message" }`. Optional `account_id` selects an already-connected Gmail mailbox; `from` must belong to a verified domain.
+- Email API: `POST /v1/emails` with `Authorization: Bearer sv_live_...` and JSON `{ "to": "recipient@example.com", "subject": "Hello", "text": "Message" }`. Optional `account_id` selects an already-connected Gmail mailbox. Sender identity is always the selected Gmail mailbox; custom `from` fields are not accepted.
 - Domain management: `GET/POST /api/domains`, `POST /api/domains/:id/verify`. Add the generated TXT record at `_sendvanta.<domain>` with value `sendvanta-verification=<token>`.
-- Templates: `GET/POST /api/templates`, `DELETE /api/templates/:id`.
+- User templates: `GET/POST /api/templates`, `DELETE /api/templates/:id`.\n- Shared system templates: `GET /api/system-templates` (session-authenticated). Send one through the dashboard with `POST /api/send-template`, or through `POST /v1/emails` with `template_key` and optional `variables`. The API also accepts a user-owned `template_id` (scoped to the API key owner).\n- Built-in template keys: `confirm_registration`, `password_reset`, `welcome`, `password_changed`, `new_login`, `api_key_created`, `usage_milestone`. Templates support `{{variable_name}}` placeholders. HTML templates are sent as multipart/alternative with a plain-text fallback.
 - Contacts: `GET/POST /api/contacts`, `DELETE /api/contacts/:id`. Contact consent defaults to `unknown`; no campaigns are sent from the contact list.
 - Leave the optional `From` field blank to send from the selected Gmail account. If a custom address is entered, Gmail must already authorize it as a Send mail as alias.
-- Migration `0003_api_domains_templates_contacts.sql` is additive and is run by the deployment workflow before Worker deployment.
+- Migrations `0003_api_domains_templates_contacts.sql` through `0006_system_email_templates.sql` are additive and are run by the deployment workflow before Worker deployment.
 
 ## Configuration
 
-- Production domain: `https://resend.s-d.us.ci`
-- Google OAuth callback: `https://resend.s-d.us.ci/auth/google/callback`
+- Production domain: `https://sendvanta.s-d.us.ci`
+- Google OAuth callback: `https://sendvanta.s-d.us.ci/auth/google/callback`
 - Worker secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, `TURNSTILE_SECRET`, and `RESEND_API_KEY`. `RESEND_API_KEY` is the administrator-owned global key used for all password verification and reset emails; users never configure their own key.\n- GitHub Actions variable: `RESEND_FROM_EMAIL` (a sender address/domain already verified in the Resend provider). Worker variable: `TURNSTILE_SITE_KEY`.
 - D1 binding: `DB`, database `resend-db`.
 - `TOKEN_ENCRYPTION_KEY` must be 64 hexadecimal characters (32 random bytes). Never paste it into source code, logs or chat.
@@ -84,4 +84,4 @@ For a fresh database, first apply the original base schema documented in the pro
 
 ## Deployment
 
-GitHub Actions deploys on pushes to `main`. Required GitHub Actions secrets are synced to Cloudflare Worker secrets before deployment. The workflow runs smoke tests and verifies `https://resend.s-d.us.ci/api/health` after deployment.
+GitHub Actions deploys on pushes to `main`. Required GitHub Actions secrets are synced to Cloudflare Worker secrets before deployment. The workflow runs smoke tests and verifies `https://sendvanta.s-d.us.ci/api/health` after deployment.
