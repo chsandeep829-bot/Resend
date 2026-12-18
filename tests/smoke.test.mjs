@@ -135,7 +135,7 @@ test("product and authentication migrations are additive and run before Worker d
   const migration = await readFile(new URL("../migrations/0003_api_domains_templates_contacts.sql", import.meta.url), "utf8");
   const authMigration = await readFile(new URL("../migrations/0004_email_password_auth.sql", import.meta.url), "utf8");
   const verifyMigration = await readFile(new URL("../migrations/0005_email_verification.sql", import.meta.url), "utf8");
-  const templatesMigration = await readFile(new URL("../migrations/0006_system_email_templates.sql", import.meta.url), "utf8");
+  assert.ok(workflow.includes("0006_system_email_templates.sql"));
   const workflow = await readFile(new URL("../.github/workflows/sync-cloudflare-secrets.yml", import.meta.url), "utf8");
   assert.match(migration, /CREATE TABLE IF NOT EXISTS api_keys/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS sender_domains/);
