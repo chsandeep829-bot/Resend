@@ -144,6 +144,38 @@ async function createMilestoneNotification(userId, accountId, sentCount, env) {
   await env.DB.prepare("INSERT OR IGNORE INTO notifications(id,user_id,account_id,kind,title,message,threshold_count,is_read,created_at) VALUES(?,?,?,?,?,?,?,0,?)")
     .bind(crypto.randomUUID(), userId, accountId, "email_milestone", title, message, sentCount, Math.floor(Date.now() / 1000)).run();
 }
+
+async function apiKeyUser(request, env) {
+  const auth = request.headers.get("Authorization") || "";
+  const match = auth.match(/^Bearer (sv_live_[A-Za-z0-9_-]{32,})$/);
+  if (!match) return null;
+  const hash = await sha256(match[1]);
+  const row = await env.DB.prepare("SELECT k.id,k.user_id FROM api_keys k WHERE k.key_hash=? AND k.revoked_at IS NULL").bind(hash).first();
+  if (!row) return null;
+  await env.DB.prepare("UPDATE api_keys SET last_used_at=? WHERE id=?").bind(Math.floor(Date.now()/1000), row.id).run();
+  const user = await env.DB.prepare("SELECT id,email,name,picture FROM users WHERE id=?").bind(row.user_id).first();
+  return user || null;
+}
+async function sendGmailMessage({user, accountId, to, subject, message, fromEmail}, env, now) {
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now-86400).first();
+  const sentCount = recent?.n || 0;
+  if (sentCount >= ACCOUNT_DAILY_CAP) throw Object.assign(new Error("Mailbox reached the 500 successful-send rolling 24-hour app safety cap."), {code:"ACCOUNT_LIMIT_REACHED"});
+  const id=crypto.randomUUID();
+  const access=await accessTokenFor(accountId,user.id,env);
+  const headers=["To: "+to,"Subject: "+subject];
+  if(fromEmail) headers.push("From: "+fromEmail);
+  const mime=headers.join("\r\n")+"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n"+message;
+  const raw=b64url(new TextEncoder().encode(mime));
+  const sent=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({raw})});
+  const result=await sent.json();
+  if(!sent.ok) throw new Error(result.error?.message || "Gmail send failed. Check that the From address is an authorized Gmail alias.");
+  await env.DB.prepare("INSERT INTO email_logs(id,user_id,recipient,subject,status,provider_message_id,error,created_at,account_id) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,user.id,to,subject,"sent",result.id||null,null,now,accountId).run();
+  const after=await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id,accountId,now-86400).first();
+  const count=after?.n||sentCount+1;
+  await createMilestoneNotification(user.id,accountId,count,env);
+  return {id,provider_message_id:result.id||null,account_id:accountId,sent_24h:count,limit:ACCOUNT_DAILY_CAP};
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
   const redirectUri = url.origin + "/auth/google/callback";
@@ -360,6 +392,120 @@ async function handle(request, env) {
     if (body.id) await env.DB.prepare("UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?").bind(String(body.id), user.id).run();
     else await env.DB.prepare("UPDATE notifications SET is_read=1 WHERE user_id=?").bind(user.id).run();
     return json({ ok: true });
+  }
+
+
+  if (url.pathname === "/api/keys" && request.method === "GET") {
+    const user=await sessionUser(request,env); if(!user)return json({error:"Sign in required."},401);
+    const rows=await env.DB.prepare("SELECT id,name,key_prefix,last_used_at,revoked_at,created_at FROM api_keys WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all();
+    return json({keys:rows.results||[]});
+  }
+  if (url.pathname === "/api/keys" && request.method === "POST") {
+    const user=await sessionUser(request,env); if(!user)return json({error:"Sign in required."},401);
+    let body; try{body=await request.json()}catch{return json({error:"Invalid JSON body."},400)}
+    const name=String(body.name||"").trim().slice(0,80); if(!name)return json({error:"Enter a name for this API key."},400);
+    const raw="sv_live_"+b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const id=crypto.randomUUID(), prefix=raw.slice(0,16);
+    await env.DB.prepare("INSERT INTO api_keys(id,user_id,name,key_prefix,key_hash,created_at) VALUES(?,?,?,?,?,?)").bind(id,user.id,name,prefix,await sha256(raw),now).run();
+    return json({ok:true,key:{id,name,prefix,created_at:now},secret:raw},201);
+  }
+  if (url.pathname.startsWith("/api/keys/") && request.method === "DELETE") {
+    const user=await sessionUser(request,env); if(!user)return json({error:"Sign in required."},401);
+    const id=url.pathname.split("/").pop();
+    const result=await env.DB.prepare("UPDATE api_keys SET revoked_at=? WHERE id=? AND user_id=? AND revoked_at IS NULL").bind(now,id,user.id).run();
+    if(!result.meta?.changes)return json({error:"Active API key not found."},404);
+    return json({ok:true});
+  }
+
+  if (url.pathname === "/api/domains" && request.method === "GET") {
+    const user=await sessionUser(request,env); if(!user)return json({error:"Sign in required."},401);
+    const rows=await env.DB.prepare("SELECT id,domain,verification_token,verified_at,created_at FROM sender_domains WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all();
+    return json({domains:rows.results||[]});
+  }
+  if (url.pathname === "/api/domains" && request.method === "POST") {
+    const user=await sessionUser(request,env); if(!user)return json({error:"Sign in required."},401);
+    let body; try{body=await request.json()}catch{return json({error:"Invalid JSON body."},400)}
+    const domain=String(body.domain||"").trim().toLowerCase().replace(/\.$/,"");
+    if(domain.length>253||! /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))return json({error:"Enter a valid domain name, e.g. s-d.us.ci."},400);
+    const existing=await env.DB.prepare("SELECT id,domain,verification_token,verified_at,created_at FROM sender_domains WHERE user_id=? AND domain=?").bind(user.id,domain).first();
+    if(existing)return json({domain:existing});
+    const row={id:crypto.randomUUID(),domain,verification_token:"sv-domain-"+b64url(crypto.getRandomValues(new Uint8Array(24))),verified_at:null,created_at:now};
+    await env.DB.prepare("INSERT INTO sender_domains(id,user_id,domain,verification_token,created_at) VALUES(?,?,?,?,?)").bind(row.id,user.id,domain,row.verification_token,now).run();
+    return json({domain:row},201);
+  }
+  if (url.pathname.match(/^\/api\/domains\/[^/]+\/verify$/) && request.method === "POST") {
+    const user=await sessionUser(request,env); if(!user)return json({error:"Sign in required."},401);
+    const id=url.pathname.split("/")[3];
+    const row=await env.DB.prepare("SELECT id,domain,verification_token,verified_at FROM sender_domains WHERE id=? AND user_id=?").bind(id,user.id).first();
+    if(!row)return json({error:"Domain not found."},404);
+    const host="_sendvanta."+row.domain;
+    try{
+      const dns=await fetch("https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(host)+"&type=TXT",{headers:{accept:"application/dns-json"}});
+      const data=await dns.json();
+      const found=(data.Answer||[]).some(a=>String(a.data||"").replace(/^"|"$/g,"").replace(/""/g,"").includes("sendvanta-verification="+row.verification_token));
+      if(!found)return json({verified:false,record:{type:"TXT",host,value:"sendvanta-verification="+row.verification_token},error:"DNS TXT record was not found yet. Add the record, wait for DNS propagation and retry."},200);
+      await env.DB.prepare("UPDATE sender_domains SET verified_at=? WHERE id=? AND user_id=?").bind(now,id,user.id).run();
+      return json({verified:true,verified_at:now});
+    }catch{return json({error:"DNS lookup failed. Try again shortly."},502)}
+  }
+
+  if (url.pathname === "/api/templates" && request.method === "GET") {
+    const user=await sessionUser(request,env);if(!user)return json({error:"Sign in required."},401);
+    const rows=await env.DB.prepare("SELECT id,name,subject,body,created_at,updated_at FROM email_templates WHERE user_id=? ORDER BY updated_at DESC").bind(user.id).all();
+    return json({templates:rows.results||[]});
+  }
+  if (url.pathname === "/api/templates" && request.method === "POST") {
+    const user=await sessionUser(request,env);if(!user)return json({error:"Sign in required."},401);
+    let body;try{body=await request.json()}catch{return json({error:"Invalid JSON body."},400)}
+    const id=String(body.id||crypto.randomUUID()),name=String(body.name||"").trim(),subject=String(body.subject||"").trim(),content=String(body.body||"");
+    if(!name||!subject||!content||name.length>100||subject.length>200||content.length>20000||/[\r\n]/.test(subject))return json({error:"Enter a name, subject and message within the allowed lengths."},400);
+    const existing=await env.DB.prepare("SELECT id FROM email_templates WHERE id=? AND user_id=?").bind(id,user.id).first();
+    if(existing)await env.DB.prepare("UPDATE email_templates SET name=?,subject=?,body=?,updated_at=? WHERE id=? AND user_id=?").bind(name,subject,content,now,id,user.id).run();
+    else await env.DB.prepare("INSERT INTO email_templates(id,user_id,name,subject,body,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(id,user.id,name,subject,content,now,now).run();
+    return json({ok:true,id});
+  }
+  if (url.pathname.startsWith("/api/templates/") && request.method === "DELETE") {
+    const user=await sessionUser(request,env);if(!user)return json({error:"Sign in required."},401);
+    const id=url.pathname.split("/").pop();await env.DB.prepare("DELETE FROM email_templates WHERE id=? AND user_id=?").bind(id,user.id).run();return json({ok:true});
+  }
+
+  if (url.pathname === "/api/contacts" && request.method === "GET") {
+    const user=await sessionUser(request,env);if(!user)return json({error:"Sign in required."},401);
+    const rows=await env.DB.prepare("SELECT id,email,name,consent_status,source,created_at FROM contacts WHERE user_id=? ORDER BY created_at DESC LIMIT 500").bind(user.id).all();
+    return json({contacts:rows.results||[]});
+  }
+  if (url.pathname === "/api/contacts" && request.method === "POST") {
+    const user=await sessionUser(request,env);if(!user)return json({error:"Sign in required."},401);
+    let body;try{body=await request.json()}catch{return json({error:"Invalid JSON body."},400)}
+    const email=String(body.email||"").trim().toLowerCase(),name=String(body.name||"").trim().slice(0,120),consent=["unknown","subscribed","unsubscribed"].includes(body.consent_status)?body.consent_status:"unknown";
+    if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)||email.length>254)return json({error:"Enter a valid email address."},400);
+    const id=crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO contacts(id,user_id,email,name,consent_status,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,email) DO UPDATE SET name=excluded.name,consent_status=excluded.consent_status,updated_at=excluded.updated_at").bind(id,user.id,email,name,consent,"dashboard",now,now).run();
+    return json({ok:true});
+  }
+  if (url.pathname.startsWith("/api/contacts/") && request.method === "DELETE") {
+    const user=await sessionUser(request,env);if(!user)return json({error:"Sign in required."},401);
+    await env.DB.prepare("DELETE FROM contacts WHERE id=? AND user_id=?").bind(url.pathname.split("/").pop(),user.id).run();return json({ok:true});
+  }
+
+  if (url.pathname === "/v1/emails" && request.method === "POST") {
+    const user=await apiKeyUser(request,env);if(!user)return json({error:"A valid Sendvanta Bearer API key is required."},401);
+    let body;try{body=await request.json()}catch{return json({error:"Invalid JSON body."},400)}
+    const to=String(body.to||"").trim(),subject=String(body.subject||"").trim(),message=String(body.text||body.body||"").trim();
+    if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)||/[\r\n]/.test(to)||!subject||/[\r\n]/.test(subject)||!message||subject.length>200||message.length>20000)return json({error:"Provide valid to, subject and text (max 20,000 chars)."},400);
+    const accounts=await accountRows(user,env),settings=await env.DB.prepare("SELECT selected_account_id FROM workspace_settings WHERE user_id=?").bind(user.id).first();
+    const accountId=String(body.account_id||settings?.selected_account_id||accounts.find(a=>a.is_primary)?.id||accounts[0]?.id||"");
+    if(!accounts.some(a=>a.id===accountId))return json({error:"Connect and select a Gmail mailbox first."},409);
+    let fromEmail=null;
+    if(body.from){
+      fromEmail=String(body.from).trim().toLowerCase();
+      const match=fromEmail.match(/^[^\s@<>]+@([^\s@<>]+)$/);
+      if(!match)return json({error:"Invalid from address."},400);
+      const domain=await env.DB.prepare("SELECT id FROM sender_domains WHERE user_id=? AND domain=? AND verified_at IS NOT NULL").bind(user.id,match[1]).first();
+      if(!domain)return json({error:"Verify the sender domain before using this From address."},403);
+    }
+    try{return json({data:await sendGmailMessage({user,accountId,to,subject,message,fromEmail},env,now)},200)}
+    catch(e){return json({error:e.message,code:e.code||"SEND_FAILED"},e.code==="ACCOUNT_LIMIT_REACHED"?429:502)}
   }
 
   if (url.pathname === "/api/logout" && request.method === "POST") {
