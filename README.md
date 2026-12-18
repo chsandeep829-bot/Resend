@@ -1,17 +1,26 @@
-# Resend starter
+# Resend starter — Gmail API edition
 
-A small transactional-email dashboard with a **Send test email** button and a server-side SMTP endpoint.
+A starter dashboard with Google OAuth and a **Send test email** button. It uses the Gmail API `users.messages.send` endpoint; no SMTP credentials are needed.
 
-## Important about the connected Gmail plugin
+## Google OAuth setup
 
-The Gmail connection available inside ChatGPT can send messages on your behalf from this conversation, but it cannot be embedded or called by a standalone website. This app therefore uses server-side SMTP credentials. For a Gmail mailbox, configure Gmail SMTP with an app password (where eligible); for production, prefer a dedicated transactional email provider and verified sending domain.
+1. Enable the Gmail API in the same Google Cloud project.
+2. Configure the OAuth consent screen as External and add the Google account you will connect as a test user while publishing status is Testing.
+3. Create an OAuth Client ID of type **Web application**.
+4. Add this exact Authorized redirect URI for local development: `http://localhost:3000/auth/google/callback`.
+5. Set the following server environment variables (never commit them):
 
-## Run locally
+```env
+PORT=3000
+GOOGLE_CLIENT_ID=your-client-id
+GOOGLE_CLIENT_SECRET=your-client-secret
+GOOGLE_REDIRECT_URI=http://localhost:3000/auth/google/callback
+SESSION_SECRET=replace-with-a-long-random-secret
+```
 
-- Install Node.js 20+
-- Run `npm install`
-- Copy `.env.example` to `.env` and fill in SMTP settings
-- Run `npm run dev`
-- Open `http://localhost:3000`
+6. Run `npm install`, then `npm run dev`, open `http://localhost:3000`, and choose **Connect Gmail**.
+7. Authorize the Google account, then enter a recipient and click **Send test email**.
 
-Never commit `.env`, SMTP passwords, or API keys. The test endpoint is rate-limited and sends only a fixed test message. This is a starter, not yet a production multi-tenant Resend clone. Production work includes user accounts, per-project hashed API keys, domain verification, quotas, logs, bounce/complaint processing, abuse controls, and monitoring.
+The app requests only the `gmail.send` scope. OAuth tokens are held in the server-side session. The default Express memory session store is for local testing only; production needs a persistent session store, HTTPS, secure secret management, account-level access controls, quotas, audit logs, abuse prevention, and a verified domain. For production hosting, add that host's exact HTTPS callback URL to Google Cloud and set `GOOGLE_REDIRECT_URI` to match it.
+
+Never share or commit the OAuth client secret, access tokens, refresh tokens, or session secret. Do not send passwords to users; use short-lived, single-use reset links or OTPs.
