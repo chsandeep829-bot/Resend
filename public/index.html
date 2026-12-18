@@ -106,7 +106,71 @@ body:after{content:"";position:fixed;width:520px;height:520px;right:-210px;top:1
 @media(max-width:560px){.card:hover{transform:none}.sound-button{padding:0 8px}}
 @media(prefers-reduced-motion:reduce){body:after{animation:none}.card,.btn,.iconbtn{transition:none!important}.card:hover,.btn:hover,.iconbtn:hover{transform:none}}
 
-.logout-button{width:auto;min-width:42px;padding:0 11px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12px;font-weight:750;white-space:nowrap}.brand-image{width:42px;height:42px;object-fit:contain;object-position:center;border-radius:50%;padding:3px;background:linear-gradient(145deg,#0b2e4d,#061321);border:2px solid #38cfff;box-shadow:0 0 18px #16b9ef88;flex:none;aspect-ratio:1/1}@media(max-width:520px){.brand-image{width:36px;height:36px}}</style>
+.logout-button{width:auto;min-width:42px;padding:0 11px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12px;font-weight:750;white-space:nowrap}.brand-image{width:42px;height:42px;object-fit:contain;object-position:center;border-radius:50%;padding:3px;background:linear-gradient(145deg,#0b2e4d,#061321);border:2px solid #38cfff;box-shadow:0 0 18px #16b9ef88;flex:none;aspect-ratio:1/1}@media(max-width:520px){.brand-image{width:36px;height:36px}}
+/* Dedicated high-contrast palette for the long-form API reference card. */
+#apiDocumentation{
+  color:#123247;
+  background:linear-gradient(145deg,#f4fbff 0%,#e5f6fc 52%,#d8f0fa 100%);
+  border:1px solid #68b9d8;
+  box-shadow:0 18px 42px rgba(0,12,28,.34),inset 0 1px rgba(255,255,255,.95);
+}
+#apiDocumentation:before{
+  background:linear-gradient(125deg,rgba(255,255,255,.38),transparent 34%,rgba(42,170,215,.08));
+  opacity:.5;
+}
+#apiDocumentation > *{position:relative;z-index:1}
+#apiDocumentation .section{padding:16px 0 18px;border-bottom:1px solid #b7dce9}
+#apiDocumentation .section:last-child{border-bottom:0;padding-bottom:0}
+#apiDocumentation .section-title,
+#apiDocumentation h3{color:#073653}
+#apiDocumentation h3{font-size:14px;font-weight:850;letter-spacing:.01em;margin:0 0 12px}
+#apiDocumentation p,
+#apiDocumentation li{color:#24475b;font-size:12px;line-height:1.75}
+#apiDocumentation p{margin:9px 0}
+#apiDocumentation ol,
+#apiDocumentation ul{padding-left:22px;margin:10px 0}
+#apiDocumentation li{padding:2px 0 3px}
+#apiDocumentation b,
+#apiDocumentation strong{color:#092f49}
+#apiDocumentation .hint{color:#3d6175}
+#apiDocumentation code{
+  color:#06456a;
+  background:#ccecf8;
+  border:1px solid #b1dfef;
+  border-radius:4px;
+  padding:2px 5px;
+  overflow-wrap:anywhere;
+}
+#apiDocumentation pre{
+  display:block;
+  overflow-x:auto;
+  max-width:100%;
+  padding:15px;
+  border:1px solid #185474;
+  border-radius:9px;
+  background:#061b2c!important;
+  color:#e5f7ff!important;
+  font:12px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;
+  white-space:pre;
+  tab-size:2;
+}
+#apiDocumentation pre code{
+  color:inherit!important;
+  background:transparent!important;
+  border:0;
+  padding:0;
+  overflow-wrap:normal;
+}
+#apiDocumentation a{color:#006b9d;text-decoration:underline;text-underline-offset:2px}
+#apiDocumentation .btn.gold{color:#032238}
+@media(max-width:560px){
+  #apiDocumentation{padding:16px}
+  #apiDocumentation .switchrow{align-items:flex-start;flex-direction:column}
+  #apiDocumentation .switchrow .btn{width:100%}
+  #apiDocumentation pre{font-size:11px;padding:12px}
+}
+
+</style>
 </head>
 <body>
 <div class="app">
