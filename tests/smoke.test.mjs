@@ -15,7 +15,7 @@ test("Cloudflare Worker JavaScript parses", () => {
 });
 
 test("all inline browser scripts parse", () => {
-  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
   assert.ok(scripts.length > 0, "expected at least one inline browser script");
   for (const script of scripts) assert.doesNotThrow(() => new Function(script[1]));
 });
@@ -24,14 +24,14 @@ test("mailbox limit and milestone API are present", () => {
   assert.match(worker, /ACCOUNT_DAILY_CAP = 500/);
   assert.match(worker, /MILESTONE_STEP = 100/);
   assert.match(worker, /ACCOUNT_LIMIT_REACHED/);
-  assert.match(worker, /api\\/accounts/);
-  assert.match(worker, /api\\/notifications/);
+  assert.ok(worker.includes("/api/accounts"));
+  assert.ok(worker.includes("/api/notifications"));
 });
 
 test("dashboard exposes the black-and-gold navigation and account controls", () => {
   assert.match(html, /--gold:/);
   assert.match(html, /--black:/);
   assert.match(html, /menuButton/);
-  assert.match(html, /auth\\/google\\?mode=connect/);
-  assert.match(html, /email_milestone_notifications/);
+  assert.ok(html.includes("/auth/google?mode=connect"));
+  assert.ok(html.includes("email_milestone_notifications"));
 });
