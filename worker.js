@@ -307,7 +307,7 @@ async function handle(request, env) {
         env.DB.prepare("INSERT INTO password_credentials(user_id,password_salt,password_hash,created_at,updated_at) VALUES(?,?,?,?,?)").bind(userId, b64url(salt), await hashPassword(password, salt), now, now),
         env.DB.prepare("INSERT INTO email_verification_tokens(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(tokenHash, userId, now + 86400, now)
       ]);
-      await sendEmailVerification(email, token, env, url.origin);
+      await sendEmailVerification(email, token, env, env.APP_BASE_URL || url.origin);
     } catch (e) {
       await env.DB.prepare("DELETE FROM users WHERE id=?").bind(userId).run();
       console.error("email_verification_delivery_failed", { message: e.message });
@@ -356,8 +356,8 @@ async function handle(request, env) {
       const token = b64url(crypto.getRandomValues(new Uint8Array(32))), tokenHash = await sha256(token), created = Math.floor(Date.now() / 1000);
       await env.DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=?").bind(user.id).run();
       await env.DB.prepare("INSERT INTO password_reset_tokens(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(tokenHash, user.id, created + RESET_TOKEN_TTL, created).run();
-      try { await sendPasswordResetEmail(email, token, env, url.origin); }
-      catch (e) { await env.DB.prepare("DELETE FROM password_reset_tokens WHERE token_hash=?").bind(tokenHash).run(); console.error("password_reset_delivery_failed", { message: e.message }); return json({ error: "Password reset email could not be sent. Please try again later." }, 502); }
+      try { await sendPasswordResetEmail(email, token, env, env.APP_BASE_URL || url.origin); }
+      catch (e) { await env.DB.prepare("DELETE FROM password_reset_tokens WHERE token_hash=?").bind(tokenHash).run(); console.error("password_reset_delivery_failed", { message: e.message }); }
     }
     return json({ ok: true, message: "If an account exists for that email, a password reset link has been sent." });
   }
