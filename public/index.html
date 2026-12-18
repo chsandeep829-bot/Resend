@@ -67,7 +67,7 @@
     <div class="form-actions"><button class="btn dark" id="sendButton" onclick="sendEmail()">Send email ↗</button></div>
     <p class="hint" id="sendHint">Sending is limited by Gmail and app safety limits. The app does not automatically rotate accounts.</p>
   </article>
-  <div class="section notice" id="limitNotice" hidden><b>This mailbox reached 500 successful sends in the last 24 hours.</b><p>Connect another Gmail mailbox, then select it yourself if its use complies with Google's policies and limits.</p><a class="btn gold" href="/auth/google?mode=connect">Connect another account</a></div>
+  <div class="section notice" id="limitNotice" hidden><b>This mailbox reached 500 successful sends in the last 24 hours.</b><p>Connect another Gmail mailbox, then select it yourself if its use complies with Google's policies and limits.</p><div class="field" style="max-width:250px;margin-top:12px"><label for="additionalAccountCount">HOW MANY ADDITIONAL ACCOUNTS?</label><input id="additionalAccountCount" type="number" min="1" max="10" value="1" inputmode="numeric"></div><button class="btn gold" onclick="connectMoreAccounts()">Continue to connect accounts</button></div>
 </section>
 
 <section class="page" id="logs">
@@ -165,6 +165,7 @@ async function disconnectAccount(id){if(!confirm('Disconnect this Gmail account 
 async function saveSettings(){try{const selected=$('defaultAccount').value||null;await api('/api/settings',{method:'POST',body:JSON.stringify({selected_account_id:selected,email_milestone_notifications:$('milestoneToggle').checked})});settings.selected_account_id=selected;settings.email_milestone_notifications=$('milestoneToggle').checked?1:0;renderAccounts();toast('Settings saved.')}catch(e){toast(e.message)}}
 async function markAllRead(){try{await api('/api/notifications/read',{method:'POST',body:JSON.stringify({})});await loadNotifications();toast('Notifications marked as read.')}catch(e){toast(e.message)}}
 $('markAllRead').addEventListener('click',markAllRead);
+function connectMoreAccounts(){const count=Number($('additionalAccountCount')?.value||1);if(!Number.isInteger(count)||count<1||count>10){toast('Choose between 1 and 10 additional accounts.');return}localStorage.setItem('resend_pending_account_connections',String(count));location.href='/auth/google?mode=connect'}
 async function sendEmail(){
  const to=$('to').value.trim(),subject=$('subject').value.trim(),body=$('body').value.trim(),account_id=$('sendAccount').value;
  if(!account_id){toast('Connect and select a Gmail account first.');go('accounts');return}
@@ -182,7 +183,7 @@ async function sendEmail(){
  }finally{button.disabled=false;button.textContent='Send email ↗'}
 }
 async function logout(){if(!confirm('Sign out of this workspace on this device?'))return;try{await api('/api/logout',{method:'POST'});location.href='/'}catch(e){toast(e.message)}}
-(async()=>{const params=new URLSearchParams(location.search);if(params.has('connected'))toast('Gmail connected successfully.');if(params.has('account_connected'))toast('Additional Gmail account connected.');if(params.has('login_required'))toast('Sign in before connecting another account.');if(params.size){history.replaceState({},'',location.pathname)}await loadWorkspace();})();
+(async()=>{const params=new URLSearchParams(location.search);if(params.has('connected'))toast('Gmail connected successfully.');if(params.has('account_connected')){const pending=localStorage.getItem('resend_pending_account_connections');if(pending!==null){const remaining=Math.max(0,Number(pending)-1);if(remaining>0){localStorage.setItem('resend_pending_account_connections',String(remaining));const input=$('additionalAccountCount');if(input)input.value=remaining;toast('One account connected. '+remaining+' more account(s) requested; connect the next one when ready.')}else{localStorage.removeItem('resend_pending_account_connections');toast('All requested Gmail accounts have been connected.')}}else toast('Additional Gmail account connected.');}if(params.has('login_required'))toast('Sign in before connecting another account.');if(params.size){history.replaceState({},'',location.pathname)}await loadWorkspace();})();
 </script>
 </body>
 </html>
