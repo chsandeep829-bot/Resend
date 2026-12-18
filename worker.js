@@ -118,30 +118,15 @@ async function notifySystemEmail(templateKey, email, variables, env) {
   try { return await sendSystemEmail(templateKey, email, variables, env); }
   catch (error) { console.error("system_email_delivery_failed", { template: templateKey, message: error.message }); return null; }
 }
-async function sendTransactionalTemplate(email, templateKey, variables, env) {
-  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) throw new Error("Transactional email provider is not configured.");
-  const template = await env.DB.prepare("SELECT subject,html_body,text_body FROM system_email_templates WHERE template_key=?").bind(templateKey).first();
-  if (!template) throw new Error("Required Sendvanta email template is missing: " + templateKey);
-  const subject = renderTemplateString(template.subject, variables).trim();
-  const text = renderTemplateString(template.text_body || "", variables);
-  const html = renderTemplateString(template.html_body || "", variables, true);
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: env.RESEND_FROM_EMAIL, to: [email], subject, text, html })
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.message || "Transactional email could not be sent.");
-}
 async function sendEmailVerification(email, token, env, origin) {
   const verifyUrl = new URL("/verify-email", origin);
   verifyUrl.searchParams.set("token", token);
-  await sendTransactionalTemplate(email, "confirm_registration", {verify_url:verifyUrl.toString(),user_email:email}, env);
+  await sendSystemEmail("confirm_registration", email, {verify_url:verifyUrl.toString(),user_email:email}, env);
 }
 async function sendPasswordResetEmail(email, token, env, origin) {
   const resetUrl = new URL("/reset-password", origin);
   resetUrl.searchParams.set("token", token);
-  await sendTransactionalTemplate(email, "password_reset", {reset_url:resetUrl.toString(),user_email:email}, env);
+  await sendSystemEmail("password_reset", email, {reset_url:resetUrl.toString(),user_email:email}, env);
 }
 async function encrypt(value, env) {
   const key = await crypto.subtle.importKey("raw", hexBytes(env.TOKEN_ENCRYPTION_KEY), "AES-GCM", false, ["encrypt"]);
