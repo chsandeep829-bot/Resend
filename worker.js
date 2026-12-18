@@ -251,7 +251,8 @@ function escapeTemplateHtml(value) {
 }
 function renderTemplateString(source, variables, html = false) {
   return String(source || "").replace(/{{\s*([a-zA-Z0-9_]+)\s*}}/g, (_, key) => {
-    const value = variables && Object.prototype.hasOwnProperty.call(variables, key) ? String(variables[key] ?? "") : "";
+    if (!variables || !Object.prototype.hasOwnProperty.call(variables, key)) throw new Error("Missing template variable: " + key);
+    const value = String(variables[key] ?? "");
     return html ? escapeTemplateHtml(value) : value;
   });
 }
@@ -679,9 +680,12 @@ async function handle(request, env) {
     let template; try { template = await getTemplateForUser(env,user,body); } catch(e) { return json({error:e.message},404); }
     if (!template) return json({error:"Choose a Sendvanta template."},400);
     const variables = body.variables && typeof body.variables === "object" && !Array.isArray(body.variables) ? body.variables : {};
-    const subject = renderTemplateString(template.subject,variables).trim();
-    const message = renderTemplateString(template.text_body || "",variables).trim();
-    const htmlMessage = template.html_body ? renderTemplateString(template.html_body,variables,true) : null;
+    let subject,message,htmlMessage;
+    try {
+      subject = renderTemplateString(template.subject,variables).trim();
+      message = renderTemplateString(template.text_body || "",variables).trim();
+      htmlMessage = template.html_body ? renderTemplateString(template.html_body,variables,true) : null;
+    } catch(e) { return json({error:e.message},400); }
     if (!subject || /[\r\n]/.test(subject) || subject.length>200 || (!message && !htmlMessage) || message.length>20000) return json({error:"Template content is invalid after rendering."},400);
     const accounts=await accountRows(user,env),settings=await env.DB.prepare("SELECT selected_account_id FROM workspace_settings WHERE user_id=?").bind(user.id).first();
     const accountId=String(body.account_id||settings?.selected_account_id||accounts.find(a=>a.is_primary)?.id||accounts[0]?.id||"");
@@ -697,9 +701,12 @@ async function handle(request, env) {
     let template=null;
     if(body.template_key||body.template_id){try{template=await getTemplateForUser(env,user,body)}catch(e){return json({error:e.message},404)}}
     const variables=body.variables&&typeof body.variables==="object"&&!Array.isArray(body.variables)?body.variables:{};
-    const subject=template?renderTemplateString(template.subject,variables).trim():String(body.subject||"").trim();
-    const message=template?renderTemplateString(template.text_body||"",variables).trim():String(body.text||body.body||"").trim();
-    const htmlMessage=template?.html_body?renderTemplateString(template.html_body,variables,true):null;
+    let subject,message,htmlMessage;
+    try {
+      subject=template?renderTemplateString(template.subject,variables).trim():String(body.subject||"").trim();
+      message=template?renderTemplateString(template.text_body||"",variables).trim():String(body.text||body.body||"").trim();
+      htmlMessage=template?.html_body?renderTemplateString(template.html_body,variables,true):null;
+    } catch(e) { return json({error:e.message},400); }
     if(!subject||/[\r\n]/.test(subject)||(!message&&!htmlMessage)||subject.length>200||message.length>20000)return json({error:"Provide valid subject and text, or a valid template_key/template_id with variables."},400);
     const accounts=await accountRows(user,env),settings=await env.DB.prepare("SELECT selected_account_id FROM workspace_settings WHERE user_id=?").bind(user.id).first();
     const accountId=String(body.account_id||settings?.selected_account_id||accounts.find(a=>a.is_primary)?.id||accounts[0]?.id||"");
