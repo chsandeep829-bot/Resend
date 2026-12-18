@@ -135,7 +135,7 @@ test("product and authentication migrations are additive and run before Worker d
   const migration = await readFile(new URL("../migrations/0003_api_domains_templates_contacts.sql", import.meta.url), "utf8");
   const authMigration = await readFile(new URL("../migrations/0004_email_password_auth.sql", import.meta.url), "utf8");
   const verifyMigration = await readFile(new URL("../migrations/0005_email_verification.sql", import.meta.url), "utf8");
-  assert.ok(workflow.includes("0006_system_email_templates.sql"));
+  const templatesMigration = await readFile(new URL("../migrations/0006_system_email_templates.sql", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../.github/workflows/sync-cloudflare-secrets.yml", import.meta.url), "utf8");
   assert.match(migration, /CREATE TABLE IF NOT EXISTS api_keys/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS sender_domains/);
@@ -145,16 +145,13 @@ test("product and authentication migrations are additive and run before Worker d
   assert.match(authMigration, /CREATE TABLE IF NOT EXISTS password_reset_tokens/);
   assert.match(verifyMigration, /CREATE TABLE IF NOT EXISTS email_verifications/);
   assert.match(templatesMigration, /CREATE TABLE IF NOT EXISTS system_email_templates/);
-  assert.match(templatesMigration, /confirm_registration/);
-  assert.match(templatesMigration, /password_reset/);
-  assert.match(templatesMigration, /password_changed/);
-  assert.match(templatesMigration, /new_login/);
-  assert.match(templatesMigration, /api_key_created/);
-  assert.match(templatesMigration, /usage_milestone/);
-  assert.match(workflow, /0006_system_email_templates\.sql/);
+  for (const key of ["confirm_registration", "password_reset", "welcome", "password_changed", "new_login", "api_key_created", "usage_milestone"]) {
+    assert.ok(templatesMigration.includes(key), "missing system email template " + key);
+  }
+  for (const migrationName of ["0004_email_password_auth.sql", "0005_email_verification.sql", "0006_system_email_templates.sql"]) {
+    assert.ok(workflow.includes(migrationName), "deployment workflow does not apply " + migrationName);
+  }
   assert.ok(workflow.includes("https://sendvanta.s-d.us.ci/api/health"));
-  assert.match(workflow, /0004_email_password_auth\.sql/);
-  assert.match(workflow, /0005_email_verification\.sql/);
   assert.ok(workflow.includes("RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}"));
   assert.ok(workflow.includes("RESEND_FROM_EMAIL: ${{ vars.RESEND_FROM_EMAIL }}"));
 });
