@@ -102,6 +102,11 @@ test("Sendvanta developer and workspace tools are backed by Worker APIs", () => 
   assert.doesNotMatch(html, /fromEmail|FROM EMAIL \(OPTIONAL\)/i);
   assert.match(html, /composeTemplate/);
   assert.match(html, /Copy API example/);
+  assert.match(html, /systemTemplateList/);
+  assert.match(html, /data-copy-system-template/);
+  assert.match(html, /data-copy-user-template/);
+  assert.match(html, /border-radius:50%/);
+  assert.doesNotMatch(html, /FROM EMAIL|fromEmail/i);
 });
 test("email/password auth uses verified email, secure password hashes and reset tokens", () => {
   for (const route of ["/api/auth/register", "/api/auth/login", "/api/auth/verify-email", "/api/auth/forgot-password", "/api/auth/reset-password"]) assert.ok(worker.includes(route), "missing route " + route);
@@ -143,6 +148,11 @@ test("product and authentication migrations are additive and run before Worker d
   assert.match(templatesMigration, /confirm_registration/);
   assert.match(templatesMigration, /password_reset/);
   assert.match(templatesMigration, /password_changed/);
+  assert.match(templatesMigration, /new_login/);
+  assert.match(templatesMigration, /api_key_created/);
+  assert.match(templatesMigration, /usage_milestone/);
+  assert.match(workflow, /0006_system_email_templates\\.sql/);
+  assert.ok(workflow.includes("https://sendvanta.s-d.us.ci/api/health"));
   assert.match(workflow, /0004_email_password_auth\.sql/);
   assert.match(workflow, /0005_email_verification\.sql/);
   assert.ok(workflow.includes("RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}"));
