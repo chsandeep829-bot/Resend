@@ -61,7 +61,9 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.22;ba
 @keyframes orbitPulse{from{transform:rotateX(67deg) rotateZ(-18deg) scale(.97);opacity:.72}to{transform:rotateX(67deg) rotateZ(5deg) scale(1.04);opacity:1}}
 @media(prefers-reduced-motion:reduce){.card:hover{transform:none}.orbit{animation:none}}
 
-.logo-image{width:66px;height:44px;object-fit:cover;object-position:center;border-radius:12px;border:1px solid rgba(90,215,255,.65);box-shadow:0 0 24px #20bfff55;flex:none}</style>
+.logo-image{width:66px;height:44px;object-fit:cover;object-position:center;border-radius:12px;border:1px solid rgba(90,215,255,.65);box-shadow:0 0 24px #20bfff55;flex:none}
+.auth-fields{display:grid;gap:12px;margin:4px 0 14px}.auth-fields label{display:block;color:#c4eaff;font-size:11px;font-weight:750;margin-bottom:6px}.auth-fields input{width:100%;min-height:48px;border:1px solid #276b91;border-radius:10px;background:#041a2b;color:#eaf8ff;padding:12px 13px;outline:none}.auth-fields input:focus{border-color:#79dcff;box-shadow:0 0 0 3px #2bbcf933}.auth-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}.auth-actions button{min-height:48px;border-radius:11px;border:1px solid #2b9ac7;background:linear-gradient(120deg,#0d5279,#0877ad);color:#effbff;font-weight:800;cursor:pointer}.auth-actions button:first-child{background:linear-gradient(120deg,#e8faff,#91ddfa);color:#05233b}.auth-actions button:disabled{opacity:.45;cursor:not-allowed}.remember{display:flex;align-items:center;gap:8px;color:#b5d2e4;font-size:12px;margin:13px 0}.remember input{accent-color:#37bde9}.auth-links{text-align:center;margin:12px 0}.auth-links button{border:0;background:none;color:#9deaff;font-size:12px;text-decoration:underline;cursor:pointer}.or{display:flex;align-items:center;gap:12px;color:#7398ad;font-size:10px;margin:17px 0}.or:before,.or:after{content:"";height:1px;background:#20516d;flex:1}
+</style>
 </head>
 <body>
 <main class="shell">
@@ -78,6 +80,17 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.22;ba
   <p class="muted">Verify you're human, then continue securely with your Google account.</p>
   <div class="security"><div id="turnstile-widget" data-sitekey="__TURNSTILE_SITE_KEY__" aria-label="Cloudflare I'm not a robot verification"></div></div>
   <p id="status" class="status" role="status" aria-live="polite">Loading Cloudflare security verification…</p>
+  <div class="auth-fields">
+    <div><label for="email">EMAIL ADDRESS</label><input id="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com"></div>
+    <div><label for="password">PASSWORD</label><input id="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" placeholder="At least 10 characters"></div>
+  </div>
+  <label class="remember"><input id="remember-me" type="checkbox" checked> Remember me for 14 days</label>
+  <div class="auth-actions">
+    <button id="email-login" type="button" disabled>Sign in</button>
+    <button id="create-account" type="button" disabled>Create account</button>
+  </div>
+  <div class="auth-links"><button id="forgot-password" type="button" disabled>Forgot password?</button></div>
+  <div class="or">OR CONTINUE WITH</div>
   <button id="google-login" class="google" type="button" disabled>
     <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"/></svg>
     Continue with Google
@@ -89,14 +102,30 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.22;ba
 </main>
 <script>
 const statusEl=document.getElementById('status'),loginButton=document.getElementById('google-login'),widget=document.getElementById('turnstile-widget');
+const authButtons=[loginButton,document.getElementById('email-login'),document.getElementById('create-account'),document.getElementById('forgot-password')];
 let turnstileToken='',widgetId=null,soundOn=false;
 function setStatus(message,type=''){statusEl.textContent=message;statusEl.className='status '+type}
 function playChime(){if(!soundOn)return;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=new C(),osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(660,ctx.currentTime);osc.frequency.exponentialRampToValueAtTime(990,ctx.currentTime+.11);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.055,ctx.currentTime+.015);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.22);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.23);osc.onended=()=>ctx.close()}catch{}}
 document.getElementById('sound-toggle').addEventListener('click',e=>{soundOn=!soundOn;e.currentTarget.setAttribute('aria-pressed',String(soundOn));e.currentTarget.textContent='♪ Sound effects: '+(soundOn?'On':'Off');playChime()});
-async function verifyAndContinue(){if(!turnstileToken){setStatus("Please complete Cloudflare's I'm not a robot check.",'error');return}loginButton.disabled=true;loginButton.textContent='Verifying securely…';setStatus('Checking your verification with Cloudflare…');playChime();try{const r=await fetch('/api/turnstile/verify',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({token:turnstileToken})});const d=await r.json();if(!r.ok||d.ok!==true)throw new Error(d.error||'Verification failed.');setStatus('Verified. Redirecting to Google sign-in…','ok');location.assign('/auth/google')}catch(e){setStatus(e.message,'error');turnstileToken='';if(window.turnstile&&widgetId!==null)window.turnstile.reset(widgetId);loginButton.disabled=true;loginButton.textContent='Continue with Google'}}
-loginButton.addEventListener('click',verifyAndContinue);
+async function verifyHuman(){
+ if(!turnstileToken)throw new Error("Complete Cloudflare's I'm not a robot check first.");
+ const r=await fetch('/api/turnstile/verify',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({token:turnstileToken})});
+ const d=await r.json();if(!r.ok||d.ok!==true)throw new Error(d.error||'Security verification failed.');
+ turnstileToken='';if(window.turnstile&&widgetId!==null)window.turnstile.reset(widgetId);
+}
+function setBusy(busy){authButtons.forEach(b=>b.disabled=busy||!turnstileToken)}
+async function submitAuth(path,payload,button){
+ setBusy(true);button.textContent='Please wait…';setStatus('Verifying securely…');
+ try{await verifyHuman();const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed.');if(path.endsWith('/forgot-password')){setStatus(d.message||'If your account exists, a reset link has been sent.','ok');document.getElementById('password').value='';return}setStatus('Signed in. Opening your workspace…','ok');location.assign('/')}
+ catch(e){setStatus(e.message,'error')}
+ finally{button.textContent=path.endsWith('/register')?'Create account':path.endsWith('/forgot-password')?'Forgot password?': 'Sign in';setBusy(false)}
+}
+document.getElementById('email-login').addEventListener('click',e=>{const email=document.getElementById('email').value.trim(),password=document.getElementById('password').value;submitAuth('/api/auth/login',{email,password,remember_me:document.getElementById('remember-me').checked},e.currentTarget)});
+document.getElementById('create-account').addEventListener('click',e=>{const email=document.getElementById('email').value.trim(),password=document.getElementById('password').value;submitAuth('/api/auth/register',{email,password,remember_me:document.getElementById('remember-me').checked},e.currentTarget)});
+document.getElementById('forgot-password').addEventListener('click',e=>{const email=document.getElementById('email').value.trim();if(!email){setStatus('Enter your email address first.','error');return}submitAuth('/api/auth/forgot-password',{email},e.currentTarget)});
+loginButton.addEventListener('click',async()=>{setBusy(true);loginButton.textContent='Verifying securely…';try{await verifyHuman();setStatus('Verified. Redirecting to Google sign-in…','ok');location.assign('/auth/google')}catch(e){setStatus(e.message,'error');setBusy(false);loginButton.textContent='Continue with Google'}});
 async function initSecurity(){try{const r=await fetch('/api/public-config',{credentials:'same-origin'}),d=await r.json();if(!r.ok||!d.turnstile_configured||!d.turnstile_site_key){setStatus('Cloudflare Turnstile is not configured yet. The site owner must finish setup before sign-in is enabled.','error');return}if(!window.turnstile){setStatus('Loading Cloudflare verification…');const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.defer=true;script.onload=()=>renderWidget(d.turnstile_site_key);script.onerror=()=>setStatus('Cloudflare verification could not load. Check your connection and retry.','error');document.head.appendChild(script)}else renderWidget(d.turnstile_site_key)}catch{setStatus('Could not load sign-in security settings. Please refresh.','error')}}
-async function renderWidget(siteKey){if(!siteKey){try{const d=await (await fetch('/api/public-config')).json();siteKey=d.turnstile_site_key}catch{}}if(!siteKey||!window.turnstile)return;widgetId=window.turnstile.render('#turnstile-widget',{sitekey:siteKey,action:'login',theme:'dark',appearance:'always',callback(token){turnstileToken=token;loginButton.disabled=false;setStatus("You're verified. Continue with Google to sign in.",'ok')},'expired-callback'(){turnstileToken='';loginButton.disabled=true;setStatus('Verification expired. Please check again.','error')},'error-callback'(){turnstileToken='';loginButton.disabled=true;setStatus('Cloudflare verification error. Please retry.','error')}})}
+function renderWidget(siteKey){if(!siteKey||!window.turnstile)return;widgetId=window.turnstile.render('#turnstile-widget',{sitekey:siteKey,action:'login',theme:'dark',appearance:'always',callback(token){turnstileToken=token;setStatus("You're verified. Choose a sign-in option.",'ok');setBusy(false)},'expired-callback'(){turnstileToken='';setBusy(true);setStatus('Verification expired. Please check again.','error')},'error-callback'(){turnstileToken='';setBusy(true);setStatus('Cloudflare verification error. Please retry.','error')}})}
 const params=new URLSearchParams(location.search);if(params.has('verify'))setStatus("Please complete the I'm not a robot check before signing in.",'error');if(params.has('login_required'))setStatus('Sign in first, then connect another mailbox.');initSecurity();
 </script>
 </body>
