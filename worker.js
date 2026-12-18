@@ -1,3 +1,4 @@
+import { createTursoDb } from "./turso-db.js";
 const COOKIE = "__Host-resend_session";
 const STATE_COOKIE = "__Host-resend_oauth";
 const TURNSTILE_COOKIE = "__Host-sendvanta_turnstile";
@@ -774,9 +775,14 @@ async function handle(request, env) {
   return env.ASSETS.fetch(request);
 }
 export default { async fetch(request, env) {
-  try { return await handle(request, env); }
-  catch (error) {
+  let db;
+  try {
+    db = createTursoDb(env);
+    return await handle(request, { ...env, DB: db });
+  } catch (error) {
     console.error("request_failed", { message: error?.message || "unknown", path: new URL(request.url).pathname });
     return json({ error: "Internal server error." }, 500);
+  } finally {
+    db?.close();
   }
 } };
