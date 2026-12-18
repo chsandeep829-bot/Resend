@@ -291,7 +291,7 @@ async function handle(request, env) {
   const redirectUri = url.origin + "/auth/google/callback";
   const now = Math.floor(Date.now() / 1000);
 
-  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET), account_verification_email_configured: Boolean(env.SENDVANTA_API_KEY), password_reset_email_configured: Boolean(env.RESEND_API_KEY && env.RESEND_FROM_EMAIL) });
+  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET), account_verification_email_configured: Boolean(env.SENDVANTA_API_KEY), password_reset_email_configured: Boolean(env.SENDVANTA_API_KEY) });
 
   if (url.pathname === "/api/public-config" && request.method === "GET") {
     return json({ app_name: "Sendvanta", publisher: "Sandeep Developments", turnstile_site_key: env.TURNSTILE_SITE_KEY || "", turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET) });
