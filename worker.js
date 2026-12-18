@@ -226,15 +226,44 @@ async function apiKeyUser(request, env) {
   const user = await env.DB.prepare("SELECT id,email,name,picture FROM users WHERE id=?").bind(row.user_id).first();
   return user || null;
 }
-async function sendGmailMessage({user, accountId, to, subject, message, fromEmail}, env, now) {
+function escapeTemplateHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function renderTemplateString(source, variables, html = false) {
+  return String(source || "").replace(/{{\s*([a-zA-Z0-9_]+)\s*}}/g, (_, key) => {
+    const value = variables && Object.prototype.hasOwnProperty.call(variables, key) ? String(variables[key] ?? "") : "";
+    return html ? escapeTemplateHtml(value) : value;
+  });
+}
+async function getTemplateForUser(env, user, body) {
+  if (body.template_key) {
+    const row = await env.DB.prepare("SELECT template_key AS id,name,subject,html_body,text_body,variables_json FROM system_email_templates WHERE template_key=?").bind(String(body.template_key)).first();
+    if (!row) throw new Error("Built-in email template not found.");
+    return row;
+  }
+  if (body.template_id) {
+    const row = await env.DB.prepare("SELECT id,name,subject,body AS text_body FROM email_templates WHERE id=? AND user_id=?").bind(String(body.template_id), user.id).first();
+    if (!row) throw new Error("Your email template was not found.");
+    return row;
+  }
+  return null;
+}
+async function sendGmailMessage({user, accountId, to, subject, message, htmlMessage}, env, now) {
   const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now-86400).first();
   const sentCount = recent?.n || 0;
   if (sentCount >= ACCOUNT_DAILY_CAP) throw Object.assign(new Error("Mailbox reached the 500 successful-send rolling 24-hour app safety cap."), {code:"ACCOUNT_LIMIT_REACHED"});
   const id=crypto.randomUUID();
   const access=await accessTokenFor(accountId,user.id,env);
-  const headers=["To: "+to,"Subject: "+subject];
-  if(fromEmail) headers.push("From: "+fromEmail);
-  const mime=headers.join("\r\n")+"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n"+message;
+  const headers=["To: "+to,"Subject: "+subject,"MIME-Version: 1.0"];
+  let mime;
+  if (htmlMessage) {
+    const boundary = "sendvanta_" + crypto.randomUUID().replace(/-/g, "");
+    headers.push("Content-Type: multipart/alternative; boundary=" + boundary);
+    mime = headers.join("\r\n") + "\r\n\r\n--" + boundary + "\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" + (message || "") + "\r\n--" + boundary + "\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" + htmlMessage + "\r\n--" + boundary + "--";
+  } else {
+    headers.push("Content-Type: text/plain; charset=UTF-8");
+    mime = headers.join("\r\n") + "\r\n\r\n" + message;
+  }
   const raw=b64url(new TextEncoder().encode(mime));
   const sent=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({raw})});
   const result=await sent.json();
@@ -612,20 +641,45 @@ async function handle(request, env) {
     await env.DB.prepare("DELETE FROM contacts WHERE id=? AND user_id=?").bind(url.pathname.split("/").pop(),user.id).run();return json({ok:true});
   }
 
-  if (url.pathname === "/v1/emails" && request.method === "POST") {
-    const user=await apiKeyUser(request,env);if(!user)return json({error:"A valid Sendvanta Bearer API key is required."},401);
-    let body;try{body=await request.json()}catch{return json({error:"Invalid JSON body."},400)}
-    const to=String(body.to||"").trim(),subject=String(body.subject||"").trim(),message=String(body.text||body.body||"").trim();
-    if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)||/[\r\n]/.test(to)||!subject||/[\r\n]/.test(subject)||!message||subject.length>200||message.length>20000)return json({error:"Provide valid to, subject and text (max 20,000 chars)."},400);
+  if (url.pathname === "/api/system-templates" && request.method === "GET") {
+    const user = await sessionUser(request, env); if (!user) return json({error:"Sign in required."},401);
+    const rows = await env.DB.prepare("SELECT template_key,name,subject,text_body,html_body,variables_json FROM system_email_templates ORDER BY name").all();
+    return json({templates:rows.results||[]});
+  }
+  if (url.pathname === "/api/send-template" && request.method === "POST") {
+    const user = await sessionUser(request, env); if (!user) return json({error:"Sign in required."},401);
+    let body; try { body = await request.json(); } catch { return json({error:"Invalid JSON body."},400); }
+    const to = String(body.to||"").trim();
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || /[\r\n]/.test(to)) return json({error:"Enter a valid recipient email."},400);
+    let template; try { template = await getTemplateForUser(env,user,body); } catch(e) { return json({error:e.message},404); }
+    if (!template) return json({error:"Choose a Sendvanta template."},400);
+    const variables = body.variables && typeof body.variables === "object" && !Array.isArray(body.variables) ? body.variables : {};
+    const subject = renderTemplateString(template.subject,variables).trim();
+    const message = renderTemplateString(template.text_body || "",variables).trim();
+    const htmlMessage = template.html_body ? renderTemplateString(template.html_body,variables,true) : null;
+    if (!subject || /[\r\n]/.test(subject) || subject.length>200 || (!message && !htmlMessage) || message.length>20000) return json({error:"Template content is invalid after rendering."},400);
     const accounts=await accountRows(user,env),settings=await env.DB.prepare("SELECT selected_account_id FROM workspace_settings WHERE user_id=?").bind(user.id).first();
     const accountId=String(body.account_id||settings?.selected_account_id||accounts.find(a=>a.is_primary)?.id||accounts[0]?.id||"");
     if(!accounts.some(a=>a.id===accountId))return json({error:"Connect and select a Gmail mailbox first."},409);
-    let fromEmail=null;
-    if(body.from){
-      fromEmail=String(body.from).trim().toLowerCase();
-      if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(fromEmail))return json({error:"Invalid from address."},400);
-    }
-    try{return json({data:await sendGmailMessage({user,accountId,to,subject,message,fromEmail},env,now)},200)}
+    try { return json({ok:true,data:await sendGmailMessage({user,accountId,to,subject,message,htmlMessage},env,now)}); }
+    catch(e) { return json({error:e.message,code:e.code||"SEND_FAILED"},e.code==="ACCOUNT_LIMIT_REACHED"?429:502); }
+  }
+  if (url.pathname === "/v1/emails" && request.method === "POST") {
+    const user=await apiKeyUser(request,env);if(!user)return json({error:"A valid Sendvanta Bearer API key is required."},401);
+    let body;try{body=await request.json()}catch{return json({error:"Invalid JSON body."},400)}
+    const to=String(body.to||"").trim();
+    if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)||/[\r\n]/.test(to))return json({error:"Provide a valid recipient email."},400);
+    let template=null;
+    if(body.template_key||body.template_id){try{template=await getTemplateForUser(env,user,body)}catch(e){return json({error:e.message},404)}}
+    const variables=body.variables&&typeof body.variables==="object"&&!Array.isArray(body.variables)?body.variables:{};
+    const subject=template?renderTemplateString(template.subject,variables).trim():String(body.subject||"").trim();
+    const message=template?renderTemplateString(template.text_body||"",variables).trim():String(body.text||body.body||"").trim();
+    const htmlMessage=template?.html_body?renderTemplateString(template.html_body,variables,true):null;
+    if(!subject||/[\r\n]/.test(subject)||(!message&&!htmlMessage)||subject.length>200||message.length>20000)return json({error:"Provide valid subject and text, or a valid template_key/template_id with variables."},400);
+    const accounts=await accountRows(user,env),settings=await env.DB.prepare("SELECT selected_account_id FROM workspace_settings WHERE user_id=?").bind(user.id).first();
+    const accountId=String(body.account_id||settings?.selected_account_id||accounts.find(a=>a.is_primary)?.id||accounts[0]?.id||"");
+    if(!accounts.some(a=>a.id===accountId))return json({error:"Connect and select a Gmail mailbox first."},409);
+    try{return json({data:await sendGmailMessage({user,accountId,to,subject,message,htmlMessage},env,now)},200)}
     catch(e){return json({error:e.message,code:e.code||"SEND_FAILED"},e.code==="ACCOUNT_LIMIT_REACHED"?429:502)}
   }
 
@@ -656,8 +710,6 @@ async function handle(request, env) {
     const accountId = String(body.account_id || settings?.selected_account_id || accounts.find(a => a.is_primary)?.id || accounts[0]?.id || "");
     const account = accounts.find(a => a.id === accountId);
     if (!account) return json({ error: "Connect and select a Gmail account first.", connect_account: true }, 409);
-    const fromEmail = String(body.from_email || "").trim().toLowerCase();
-    if (fromEmail && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(fromEmail)) return json({ error: "Enter a valid From email address." }, 400);
     const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now - 86400).first();
     const sentCount = recent?.n || 0;
     if (sentCount >= ACCOUNT_DAILY_CAP) {
@@ -666,7 +718,7 @@ async function handle(request, env) {
     const id = crypto.randomUUID();
     try {
       const access = await accessTokenFor(accountId, user.id, env);
-      const mime = "To: " + to + "\r\n" + (fromEmail ? "From: " + fromEmail + "\r\n" : "") + "Subject: " + subject + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + message;
+      const mime = "To: " + to + "\r\nSubject: " + subject + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + message;
       const raw = b64url(new TextEncoder().encode(mime));
       const sent = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" }, body: JSON.stringify({ raw }) });
       const result = await sent.json();
