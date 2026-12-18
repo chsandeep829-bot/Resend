@@ -47,6 +47,10 @@ System templates are stored centrally and are available to all signed-in users. 
 
 Template variables use `{{variable_name}}` placeholders. HTML templates are sent as multipart/alternative messages with a plain-text fallback. Values inserted into HTML are HTML-escaped.
 
+### Compose template variables
+
+When a system or personal template is selected in Compose Email, Sendvanta automatically builds the TEMPLATE VARIABLES JSON object. Shared templates use their declared `variables_json` keys plus any placeholders found in the template content; personal templates use placeholders such as `{{name}}`. Known values such as the recipient email and dashboard URL are prefilled. Unknown or one-time values (for example verification and password-reset URLs) remain blank and must be supplied before sending.
+
 ### User templates
 
 Each signed-in user can create, edit, list and delete their own plain-text templates. A user cannot read or send another user's private templates.
