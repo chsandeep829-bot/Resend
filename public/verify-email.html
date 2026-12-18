@@ -10,4 +10,12 @@
 <body><main class="card"><div class="brand">Sendvanta</div><div class="eyebrow">ACCOUNT VERIFICATION</div><h1>Verify your email</h1><p id="status" class="status" role="status" aria-live="polite">Checking your verification link…</p><a href="/login">Go to sign in</a></main>
 <script>
 (async()=>{const status=document.getElementById('status'),token=new URLSearchParams(location.search).get('token')||'';if(!token){status.textContent='Verification token is missing. Open the full link from your email.';return}try{const r=await fetch('/api/auth/verify-email',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Verification failed.');status.textContent=d.message||'Email verified. You can sign in now.';history.replaceState({},'',location.pathname)}catch(e){status.textContent=e.message}})();
-</script></body></html>
+</script><style>
+.tap-bubble{position:fixed;z-index:99999;width:12px;height:12px;border:2px solid rgba(126,224,255,.9);border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);animation:tapBubble .55s ease-out forwards;box-shadow:0 0 14px rgba(72,199,255,.55)}
+@keyframes tapBubble{0%{opacity:.95;transform:translate(-50%,-50%) scale(.35)}100%{opacity:0;transform:translate(-50%,-50%) scale(5.5)}}
+@media(prefers-reduced-motion:reduce){.tap-bubble{display:none}}
+</style>
+<script>
+(()=>{let audio=null;function tapSound(){try{if(localStorage.getItem('sendvanta_sound')==='off')return;const C=window.AudioContext||window.webkitAudioContext;if(!C)return;audio=audio||new C();if(audio.state==='suspended')audio.resume();const osc=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime;osc.type='sine';osc.frequency.setValueAtTime(520,now);osc.frequency.exponentialRampToValueAtTime(760,now+.065);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.022,now+.01);gain.gain.exponentialRampToValueAtTime(.0001,now+.12);osc.connect(gain);gain.connect(audio.destination);osc.start(now);osc.stop(now+.13)}catch{}}
+document.addEventListener('pointerdown',event=>{const control=event.target.closest('button,a,input,select,textarea,label,[role=button]');if(!control||control.disabled)return;const bubble=document.createElement('span');bubble.className='tap-bubble';bubble.style.left=event.clientX+'px';bubble.style.top=event.clientY+'px';document.body.appendChild(bubble);bubble.addEventListener('animationend',()=>bubble.remove(),{once:true});tapSound()},{passive:true})})();
+</script>\n</body></html>
