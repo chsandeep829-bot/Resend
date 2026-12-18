@@ -43,7 +43,7 @@ Sendvanta provides shared system templates and private user-created templates.
 - `api_key_created` — notify a user that an API key was created.
 - `usage_milestone` — notify about a mailbox sending milestone.
 
-System templates are stored centrally and are available to all signed-in users. Registration and password-reset emails use the shared templates and the administrator-configured Resend transactional email provider. Users do not need to supply or connect a Resend API key.
+System templates are stored centrally and are available to all signed-in users. Registration and other system notifications use the shared templates and the administrator-configured transactional provider. Sendvanta's own password-reset email is delivered through its Sendvanta Email API using the server-side `SENDVANTA_API_KEY`; the key owner must have a Gmail mailbox connected. Users do not need to supply an API key to request a password reset.
 
 Template variables use `{{variable_name}}` placeholders. HTML templates are sent as multipart/alternative messages with a plain-text fallback. Values inserted into HTML are HTML-escaped.
 
@@ -133,7 +133,8 @@ Secrets:
 - `SESSION_SECRET`
 - `TOKEN_ENCRYPTION_KEY` (64 hexadecimal characters / 32 random bytes)
 - `TURNSTILE_SECRET`
-- `RESEND_API_KEY` (one administrator-owned provider key used by the app's shared registration and password-reset email templates)
+- `RESEND_API_KEY` (administrator-owned provider key used for registration and other system notifications)
+- `SENDVANTA_API_KEY` (Sendvanta API key used to deliver Sendvanta's own password-reset emails through the Gmail mailbox connected to the key owner)
 
 Variables:
 - `TURNSTILE_SITE_KEY`
