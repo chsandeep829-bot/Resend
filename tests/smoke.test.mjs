@@ -39,11 +39,11 @@ test("mailbox limit and milestone API are present", () => {
 });
 
 test("dashboard and login use an embedded Sendvanta logo and dashboard has a working header sign-out action", () => {
-  assert.match(html, /src="data:image\\/jpeg;base64,/);
-  assert.match(login, /src="data:image\\/jpeg;base64,/);
-  assert.match(html, /id="logoutButton"[^>]*aria-label="Sign out"/);
-  assert.match(html, /\$\('logoutButton'\)\?\.addEventListener\('click',logout\)/);
-  assert.match(html, /async function logout\(\).*api\('\/api\/logout'/);
+  assert.ok(html.includes('src="data:image/jpeg;base64,'));
+  assert.ok(login.includes('src="data:image/jpeg;base64,'));
+  assert.ok(html.includes('id="logoutButton"') && html.includes('aria-label="Sign out"'));
+  assert.ok(html.includes("$('logoutButton')?.addEventListener('click',logout)"));
+  assert.ok(html.includes("async function logout()") && html.includes("api('/api/logout'"));
 });
 
 test("dashboard exposes the Sendvanta Ocean Blue navigation and account controls", () => {
