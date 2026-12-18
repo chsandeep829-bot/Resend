@@ -127,7 +127,6 @@ body:after{content:"";position:fixed;width:520px;height:520px;right:-210px;top:1
     <button data-page="settings">Settings</button>
     <div class="menu-title">MORE TOOLS</div>
     <button data-page="api">API keys</button>
-    <button data-page="domains">Domains</button>
     <button data-page="templates">Templates</button>
     <button data-page="contacts">Contacts</button>
   </nav>
@@ -157,7 +156,7 @@ body:after{content:"";position:fixed;width:520px;height:520px;right:-210px;top:1
   <article class="card">
     <div class="field"><label for="sendAccount">SEND FROM</label><select id="sendAccount"><option value="">Connect a Gmail account first</option></select></div>
     <div class="field"><label for="to">RECIPIENT</label><input id="to" type="email" autocomplete="email" placeholder="recipient@example.com"></div>
-    <div class="field"><label for="fromEmail">FROM EMAIL (OPTIONAL)</label><input id="fromEmail" type="email" autocomplete="email" value="info@s-d.us.ci" placeholder="info@example.com"><p class="hint">Requires verified domain DNS and this address configured as a Gmail “Send mail as” alias.</p></div>
+    <div class="field"><label for="fromEmail">FROM EMAIL (OPTIONAL)</label><input id="fromEmail" type="email" autocomplete="email" placeholder="Optional authorized Gmail alias"><p class="hint">Optional. Gmail must already authorize this address as a “Send mail as” alias. Otherwise leave it blank to use the connected mailbox address.</p></div>
     <div class="field"><label for="subject">SUBJECT</label><input id="subject" maxlength="200" placeholder="A quick note"></div>
     <div class="field"><label for="body">MESSAGE</label><textarea id="body" maxlength="20000" placeholder="Write your message..."></textarea></div>
     <div class="form-actions"><button class="btn dark" id="sendButton" onclick="sendEmail()">Send email ↗</button></div>
@@ -191,7 +190,7 @@ body:after{content:"";position:fixed;width:520px;height:520px;right:-210px;top:1
       <div class="form-actions" style="margin-top:15px"><button class="btn dark" onclick="saveSettings()">Save settings</button></div>
     </article>
     <article class="card"><h2 class="section-title">Account security</h2>
-      <p class="hint">Google OAuth access is stored encrypted. Each mailbox is authorized separately by its owner.</p>
+      <p class="hint">Google OAuth access is stored encrypted. You can sign in with Google or an email/password account. Each Gmail mailbox is authorized separately by its owner.</p>
       <div class="section"><a class="btn gold" href="/auth/google?mode=connect">＋ Connect another Gmail</a></div>
       <div class="section"><button class="btn" onclick="logout()">Sign out of this workspace</button></div>
       <p class="hint section">Signing out removes this browser session. It does not revoke Google access; disconnect a mailbox from the Gmail accounts page.</p>
@@ -203,13 +202,8 @@ body:after{content:"";position:fixed;width:520px;height:520px;right:-210px;top:1
 <section class="page" id="api">
  <div class="heading"><div><div class="eyebrow">DEVELOPER TOOLS</div><h1>API keys.</h1><p class="sub">Create revocable keys for the Sendvanta Email API. A secret is shown only once.</p></div></div>
  <div class="two-col"><article class="card"><h2 class="section-title">Create API key</h2><div class="field"><label for="apiKeyName">KEY NAME</label><input id="apiKeyName" maxlength="80" placeholder="Production integration"></div><button class="btn dark" onclick="createApiKey()">＋ Create key</button><div id="newApiKey" class="notice section" hidden><b>Copy this key now</b><p id="newApiKeyValue" style="overflow-wrap:anywhere"></p><button class="btn gold" onclick="copyNewApiKey()">Copy API key</button></div></article>
- <article class="card"><h2 class="section-title">Send email API</h2><p class="hint">POST <code>/v1/emails</code> with <code>Authorization: Bearer YOUR_API_KEY</code> and JSON fields <code>to</code>, <code>subject</code>, <code>text</code>. Optional: <code>account_id</code> and verified-domain <code>from</code>.</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#092238;color:#dff8ff;padding:12px;border-radius:8px;font-size:11px">{"to":"recipient@example.com","subject":"Hello","text":"Message body"}</pre></article></div>
+ <article class="card"><h2 class="section-title">Send email API</h2><p class="hint">POST <code>/v1/emails</code> with <code>Authorization: Bearer YOUR_API_KEY</code> and JSON fields <code>to</code>, <code>subject</code>, <code>text</code>. Optional: <code>account_id</code> and <code>from</code> (an address already authorized as a Gmail “Send mail as” alias).</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#092238;color:#dff8ff;padding:12px;border-radius:8px;font-size:11px">{"to":"recipient@example.com","subject":"Hello","text":"Message body"}</pre></article></div>
  <article class="card section"><h2 class="section-title">Your API keys</h2><div id="apiKeyList" class="empty">Loading API keys…</div></article>
-</section>
-<section class="page" id="domains">
- <div class="heading"><div><div class="eyebrow">SENDING IDENTITY</div><h1>Domains.</h1><p class="sub">Verify domain ownership with a DNS TXT record before using a custom From address.</p></div></div>
- <article class="card"><h2 class="section-title">Add sender domain</h2><div class="field"><label for="senderDomain">DOMAIN</label><input id="senderDomain" value="s-d.us.ci" placeholder="example.com"></div><button class="btn dark" onclick="addSenderDomain()">＋ Add domain</button><p class="hint section">Your requested sender address is <b>info@s-d.us.ci</b>. DNS ownership verification does not automatically authorize that address in Gmail. Add it as a Gmail / Google Workspace “Send mail as” alias too.</p></article>
- <article class="card section"><h2 class="section-title">Domain verification</h2><div id="domainList" class="empty">Loading domains…</div></article>
 </section>
 <section class="page" id="templates">
  <div class="heading"><div><div class="eyebrow">CONTENT</div><h1>Templates.</h1><p class="sub">Save reusable subject and plain-text message templates.</p></div></div>
@@ -279,9 +273,6 @@ async function loadApiKeys(){try{const d=await api('/api/keys');const rows=d.key
 async function createApiKey(){const name=$('apiKeyName').value.trim();if(!name){toast('Enter a key name.');return}try{const d=await api('/api/keys',{method:'POST',body:JSON.stringify({name})});$('newApiKeyValue').textContent=d.secret;$('newApiKey').hidden=false;$('apiKeyName').value='';await loadApiKeys();toast('API key created. Copy it now; it will not be shown again.')}catch(e){toast(e.message)}}
 function copyNewApiKey(){const value=$('newApiKeyValue').textContent;navigator.clipboard?.writeText(value).then(()=>toast('API key copied.')).catch(()=>toast('Select and copy the key manually.'))}
 async function revokeApiKey(id){if(!confirm('Revoke this API key immediately?'))return;try{await api('/api/keys/'+encodeURIComponent(id),{method:'DELETE'});await loadApiKeys();toast('API key revoked.')}catch(e){toast(e.message)}}
-async function loadDomains(){try{const d=await api('/api/domains');const rows=d.domains||[];$('domainList').innerHTML=rows.length?rows.map(x=>'<div class="card section"><div class="switchrow"><div><b>'+escapeHtml(x.domain)+'</b><p>TXT host: <code>_sendvanta.'+escapeHtml(x.domain)+'</code><br>TXT value: <code>sendvanta-verification='+escapeHtml(x.verification_token)+'</code></p></div><span class="pill '+(x.verified_at?'good':'')+'">'+(x.verified_at?'Verified':'Pending')+'</span></div>'+(!x.verified_at?'<button class="btn dark" data-verify-domain="'+escapeHtml(x.id)+'">Verify DNS</button>':'<p class="hint">DNS ownership verified. Ensure your Gmail account has this sender alias configured before sending.</p>')+'</div>').join(''):'<div class="empty">No sender domains added yet.</div>';document.querySelectorAll('[data-verify-domain]').forEach(b=>b.onclick=()=>verifySenderDomain(b.dataset.verifyDomain))}catch(e){$('domainList').textContent=e.message}}
-async function addSenderDomain(){const domain=$('senderDomain').value.trim();if(!domain){toast('Enter a domain.');return}try{await api('/api/domains',{method:'POST',body:JSON.stringify({domain})});await loadDomains();toast('Domain added. Publish its TXT record, then verify.')}catch(e){toast(e.message)}}
-async function verifySenderDomain(id){try{const d=await api('/api/domains/'+encodeURIComponent(id)+'/verify',{method:'POST',body:JSON.stringify({})});if(!d.verified&&d.record)toast(d.error+' TXT: '+d.record.host+' = '+d.record.value);else toast('Domain ownership verified.');await loadDomains()}catch(e){toast(e.message)}}
 async function loadTemplates(){try{const d=await api('/api/templates');const rows=d.templates||[];$('templateList').innerHTML=rows.length?rows.map(t=>'<div class="switchrow"><div><b>'+escapeHtml(t.name)+'</b><p>'+escapeHtml(t.subject)+'</p></div><div><button class="btn" data-edit-template="'+escapeHtml(t.id)+'">Edit</button> <button class="btn" data-delete-template="'+escapeHtml(t.id)+'">Delete</button></div></div>').join(''):'<div class="empty">No templates saved yet.</div>';document.querySelectorAll('[data-edit-template]').forEach(b=>b.onclick=()=>editTemplate(b.dataset.editTemplate));document.querySelectorAll('[data-delete-template]').forEach(b=>b.onclick=()=>deleteTemplate(b.dataset.deleteTemplate));window.sendvantaTemplates=rows}catch(e){$('templateList').textContent=e.message}}
 function editTemplate(id){const t=(window.sendvantaTemplates||[]).find(x=>x.id===id);if(!t)return;$('templateId').value=t.id;$('templateName').value=t.name;$('templateSubject').value=t.subject;$('templateBody').value=t.body;go('templates')}
 async function saveTemplate(){const payload={id:$('templateId').value||undefined,name:$('templateName').value.trim(),subject:$('templateSubject').value.trim(),body:$('templateBody').value};try{await api('/api/templates',{method:'POST',body:JSON.stringify(payload)});$('templateId').value='';$('templateName').value='';$('templateSubject').value='';$('templateBody').value='';await loadTemplates();toast('Template saved.')}catch(e){toast(e.message)}}
@@ -305,7 +296,7 @@ async function loadWorkspace(){
   renderAccounts();
   $('milestoneToggle').checked=!!settings.email_milestone_notifications;
   $('limitNotice').hidden=!accounts.some(x=>x.limit_reached);
-  await Promise.all([loadNotifications(),loadLogs(),loadApiKeys(),loadDomains(),loadTemplates(),loadContacts()]);
+  await Promise.all([loadNotifications(),loadLogs(),loadApiKeys(),loadTemplates(),loadContacts()]);
  }catch(e){$('connectionStatus').textContent=e.status===401?'NOT SIGNED IN':'CONNECTION ISSUE';if(e.status!==401)toast(e.message)}
 }
 async function selectAccount(id){try{await api('/api/accounts/select',{method:'POST',body:JSON.stringify({account_id:id})});settings.selected_account_id=id;renderAccounts();toast('Default Gmail account updated.')}catch(e){toast(e.message)}}
