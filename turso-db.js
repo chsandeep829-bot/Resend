@@ -27,6 +27,7 @@ export function createTursoDb(env) {
       let args = [];
       const statement = {
         bind(...values) { args = values; return statement; },
+        toQuery() { return { sql: namespaceSql(sql), args }; },
         async first() {
           const result = await client.execute({ sql: namespaceSql(sql), args });
           if (!result.rows.length) return null;
@@ -44,6 +45,9 @@ export function createTursoDb(env) {
         }
       };
       return statement;
+    },
+    async batch(statements) {
+      return client.batch(statements.map(statement => statement.toQuery()), "write");
     },
     close() { client.close(); }
   };
