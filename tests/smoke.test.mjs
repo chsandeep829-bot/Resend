@@ -69,6 +69,9 @@ test("API documentation explains configuration, auth, templates, errors and prov
   assert.match(html, /function copyApiDocumentation\(\)/);
   assert.match(html, /function copyTextToClipboard\(/);
   assert.match(html, /Copy full documentation/);
+  assert.match(html, /#apiDocumentation\\{[\\s\\S]*?color:#123247/);
+  assert.match(html, /#apiDocumentation pre[\\s\\S]*?background:#061b2c!important/);
+  assert.match(html, /#apiDocumentation \\.section-title,[\\s\\S]*?color:#073653/);
 });
 
 test("dashboard exposes the Sendvanta Ocean Blue navigation and account controls", () => {
