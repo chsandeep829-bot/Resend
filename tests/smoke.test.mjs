@@ -64,6 +64,14 @@ test("API documentation explains configuration, auth, templates, errors and prov
   assert.match(apiDocs, /confirm_registration/);
   assert.match(apiDocs, /template_id/);
   assert.match(apiDocs, /500 successful sends/);
+  assert.match(apiDocs, /SENDVANTA_API_KEY/);
+  assert.match(apiDocs, /reset_url/);
+  assert.match(apiDocs, /password_reset/);
+  assert.match(apiDocs, /RESEND_API_KEY/);
+  assert.match(html, /Configure password reset emails for your application/);
+  assert.match(html, /New repository secret/);
+  assert.match(html, /process\\.env\\.SENDVANTA_API_KEY/);
+
   assert.match(html, /id="apiDocumentation"/);
   assert.match(html, /onclick="copyApiDocumentation\(\)"/);
   assert.match(html, /function copyApiDocumentation\(\)/);
