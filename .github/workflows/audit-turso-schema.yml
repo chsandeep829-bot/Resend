@@ -1,0 +1,54 @@
+name: Audit existing Turso schema
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Inspect Turso schema without reading user data
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$TURSO_DATABASE_URL"
+          test -n "$TURSO_AUTH_TOKEN"
+          npm install --no-save @libsql/client
+          node --input-type=module <<'NODE'
+          import { createClient } from "@libsql/client";
+          const client = createClient({
+            url: process.env.TURSO_DATABASE_URL,
+            authToken: process.env.TURSO_AUTH_TOKEN
+          });
+          try {
+            const tables = await client.execute(
+              "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            );
+            console.log("TURSO_SCHEMA_BEGIN");
+            for (const table of tables.rows) {
+              console.log("TABLE " + table.name);
+              const columns = await client.execute("PRAGMA table_info('" + String(table.name).replace(/'/g, "''") + "')");
+              for (const col of columns.rows) {
+                console.log("COLUMN " + table.name + "." + col.name + " " + col.type + (Number(col.notnull) ? " NOT NULL" : "") + (col.pk ? " PRIMARY KEY" : ""));
+              }
+            }
+            console.log("TURSO_SCHEMA_END");
+            const required = ["users","sessions","oauth_tokens","gmail_accounts","email_logs","api_keys","sender_domains","email_templates","contacts","password_credentials","password_reset_tokens","auth_rate_limits","email_verifications","email_verification_tokens","system_email_templates","notifications","workspace_settings"];
+            const present = new Set(tables.rows.map(row => String(row.name)));
+            const missing = required.filter(name => !present.has(name));
+            console.log("REQUIRED_TABLES_PRESENT " + (required.length - missing.length) + "/" + required.length);
+            console.log("MISSING_TABLES " + (missing.length ? missing.join(",") : "none"));
+          } finally {
+            client.close();
+          }
+          NODE
