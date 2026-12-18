@@ -11,6 +11,9 @@ A Cloudflare Workers + Workers Static Assets application. The dashboard UI is se
 - Persistent in-app notifications at 100, 200, 300, 400 and 500 successful sends per mailbox per rolling 24 hours.
 - Three-line navigation menu, Ocean Blue responsive dashboard and animated sign-in experience, account management and notification preferences.
 - Email activity history and a production health endpoint.
+- Revocable API keys (SHA-256 hashes at rest, one-time secret display) and authenticated `POST /v1/emails` endpoint.
+- Sender-domain ownership verification using a DNS TXT challenge; custom `From` addresses require both domain verification and a matching Gmail / Workspace send-as alias.
+- User-owned email template CRUD and contact CRUD with explicit consent status tracking.
 
 ## Branding, sign-in and legal pages
 
@@ -37,14 +40,22 @@ Gmail API sending is not a general-purpose bulk marketing service. Obtain approp
 
 ## Not yet implemented
 
-The following product areas remain disabled/labelled as next phase rather than displaying fake controls:
-- API key issuance, hashing, one-time display, rotation and revocation.
-- Custom sender-domain verification and DNS checks.
-- Template CRUD and safe template-variable rendering.
-- Contact/list management, consent records, unsubscribe processing and campaign controls.
+The following product areas remain out of scope / not yet implemented:
+- Template-variable rendering, HTML template sending and template-to-API integration.
+- Contact import/export, list segmentation, consent evidence capture, public unsubscribe pages and campaign controls.
 - Dedicated email-delivery/bounce webhooks and analytics.
 
 This project should not be described as a complete Resend replacement until these features, provider-policy review, security review and critical end-to-end tests are complete.
+
+## Product API and sender domains
+
+- Dashboard API-key management: `GET/POST /api/keys`, `DELETE /api/keys/:id`. Raw keys are shown once; only SHA-256 hashes are stored.
+- Email API: `POST /v1/emails` with `Authorization: Bearer sv_live_...` and JSON `{ "to": "recipient@example.com", "subject": "Hello", "text": "Message" }`. Optional `account_id` selects an already-connected Gmail mailbox; `from` must belong to a verified domain.
+- Domain management: `GET/POST /api/domains`, `POST /api/domains/:id/verify`. Add the generated TXT record at `_sendvanta.<domain>` with value `sendvanta-verification=<token>`.
+- Templates: `GET/POST /api/templates`, `DELETE /api/templates/:id`.
+- Contacts: `GET/POST /api/contacts`, `DELETE /api/contacts/:id`. Contact consent defaults to `unknown`; no campaigns are sent from the contact list.
+- The dashboard defaults the optional sender address to `info@s-d.us.ci`. Verify `s-d.us.ci` in Domains and separately configure `info@s-d.us.ci` as a Gmail / Google Workspace send-as alias. DNS ownership verification alone does not authorize Gmail to send as that address.
+- Migration `0003_api_domains_templates_contacts.sql` is additive and is run by the deployment workflow before Worker deployment.
 
 ## Configuration
 
