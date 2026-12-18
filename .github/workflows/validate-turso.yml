@@ -1,0 +1,40 @@
+name: Validate Turso integration
+
+on:
+  push:
+    branches:
+      - feature/turso-migration
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: |
+          npm install
+          npm install --no-save wrangler@4
+      - name: Check JavaScript syntax
+        run: |
+          node --check worker.js
+          node --check turso-db.js
+          node --check scripts/apply-turso-migration.mjs
+      - name: Apply and verify migration on an isolated local SQLite database
+        env:
+          TURSO_DATABASE_URL: file:./sendvanta-ci.db
+          TURSO_AUTH_TOKEN: ci-local-only
+        run: node scripts/apply-turso-migration.mjs
+      - name: Run tests
+        run: npm test
+      - name: Build Worker without deploying
+        run: npx wrangler deploy --dry-run --config wrangler.jsonc
