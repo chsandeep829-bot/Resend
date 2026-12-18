@@ -6,8 +6,14 @@ import { fileURLToPath } from "node:url";
 
 const workerPath = fileURLToPath(new URL("../worker.js", import.meta.url));
 const htmlPath = new URL("../public/index.html", import.meta.url);
+const loginPath = new URL("../public/login.html", import.meta.url);
+const termsPath = new URL("../public/terms.html", import.meta.url);
+const privacyPath = new URL("../public/privacy.html", import.meta.url);
 const worker = await readFile(workerPath, "utf8");
 const html = await readFile(htmlPath, "utf8");
+const login = await readFile(loginPath, "utf8");
+const terms = await readFile(termsPath, "utf8");
+const privacy = await readFile(privacyPath, "utf8");
 
 test("Cloudflare Worker JavaScript parses", () => {
   const result = spawnSync(process.execPath, ["--check", workerPath], { encoding: "utf8" });
@@ -28,10 +34,38 @@ test("mailbox limit and milestone API are present", () => {
   assert.ok(worker.includes("/api/notifications"));
 });
 
-test("dashboard exposes the black-and-gold navigation and account controls", () => {
+test("dashboard exposes the Sendvanta Ocean Blue navigation and account controls", () => {
   assert.match(html, /--gold:/);
   assert.match(html, /--black:/);
+  assert.match(html, /Sendvanta/);
+  assert.match(html, /Ocean Blue theme/);
   assert.match(html, /menuButton/);
   assert.ok(html.includes("/auth/google?mode=connect"));
   assert.ok(html.includes("email_milestone_notifications"));
+});
+
+test("login page has a Turnstile-gated Google OAuth entry point", () => {
+  assert.match(worker, /\/api\/turnstile\/verify/);
+  assert.match(worker, /challenges\.cloudflare\.com\/turnstile\/v0\/siteverify/);
+  assert.match(worker, /verification\.action !== "login"/);
+  assert.match(worker, /verification\.hostname !== url\.hostname/);
+  assert.match(worker, /TURNSTILE_COOKIE/);
+  assert.match(login, /Continue with Google/);
+  assert.match(login, /turnstile\.render/);
+  assert.match(login, /action:'login'/);
+  assert.match(login, /__TURNSTILE_SITE_KEY__/);
+  const scripts = [...login.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  for (const script of scripts) assert.doesNotThrow(() => new Function(script[1]));
+});
+
+test("legal pages are separate and linked", () => {
+  assert.match(worker, /url\.pathname === "\/terms"/);
+  assert.match(worker, /url\.pathname === "\/privacy"/);
+  assert.match(html, /href="\/terms"/);
+  assert.match(html, /href="\/privacy"/);
+  assert.match(login, /href="\/terms"/);
+  assert.match(login, /href="\/privacy"/);
+  assert.match(terms, /Terms of Service/);
+  assert.match(privacy, /Privacy Policy/);
+  assert.match(privacy, /Gmail authorization/);
 });
