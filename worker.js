@@ -218,6 +218,8 @@ async function createMilestoneNotification(userId, accountId, sentCount, env) {
     : `${sentCount} successful emails have been sent from ${account?.email || "your Gmail account"} in the last 24 hours.`;
   await env.DB.prepare("INSERT OR IGNORE INTO notifications(id,user_id,account_id,kind,title,message,threshold_count,is_read,created_at) VALUES(?,?,?,?,?,?,?,0,?)")
     .bind(crypto.randomUUID(), userId, accountId, "email_milestone", title, message, sentCount, Math.floor(Date.now() / 1000)).run();
+  const owner=await env.DB.prepare("SELECT email FROM users WHERE id=?").bind(userId).first();
+  if(owner?.email) await notifySystemEmail("usage_milestone",owner.email,{count:String(sentCount),mailbox_email:account?.email||"your Gmail mailbox",dashboard_url:env.APP_BASE_URL||"https://sendvanta.s-d.us.ci"},env);
 }
 
 async function apiKeyUser(request, env) {
@@ -377,6 +379,7 @@ async function handle(request, env) {
     const row = await env.DB.prepare("SELECT u.id,c.password_salt,c.password_hash FROM users u JOIN password_credentials c ON c.user_id=u.id JOIN email_verifications v ON v.user_id=u.id WHERE lower(u.email)=?").bind(email).first();
     if (!row || !await verifyPassword(password, row.password_salt, row.password_hash)) return json({ error: "Email or password is incorrect." }, 401);
     const session = await saveSession(row.id, env, body.remember_me === true);
+    await notifySystemEmail("new_login",email,{signed_in_at:new Date().toISOString(),support_email:"sandeepf659@gmail.com"},env);
     return json({ ok: true }, 200, { "Set-Cookie": setCookie(COOKIE, session.raw, session.ttl) });
   }
 
@@ -495,6 +498,7 @@ async function handle(request, env) {
       if (mode === "login") {
         await env.DB.prepare("INSERT INTO workspace_settings(user_id,selected_account_id,email_milestone_notifications,updated_at) VALUES(?,?,1,?) ON CONFLICT(user_id) DO NOTHING").bind(userId, accountId, now).run();
         const session = await saveSession(userId, env, true);
+        await notifySystemEmail("new_login",info.email,{signed_in_at:new Date().toISOString(),support_email:"sandeepf659@gmail.com"},env);
         const headers = new Headers({ Location: "/?connected=1", "Cache-Control": "no-store" });
         headers.append("Set-Cookie", setCookie(COOKIE, session.raw, session.ttl));
         headers.append("Set-Cookie", clearCookie(STATE_COOKIE));
@@ -602,6 +606,7 @@ async function handle(request, env) {
     const raw="sv_live_"+b64url(crypto.getRandomValues(new Uint8Array(32)));
     const id=crypto.randomUUID(), prefix=raw.slice(0,16);
     await env.DB.prepare("INSERT INTO api_keys(id,user_id,name,key_prefix,key_hash,created_at) VALUES(?,?,?,?,?,?)").bind(id,user.id,name,prefix,await sha256(raw),now).run();
+    await notifySystemEmail("api_key_created",user.email,{key_name:name,dashboard_url:env.APP_BASE_URL||"https://sendvanta.s-d.us.ci"},env);
     return json({ok:true,key:{id,name,prefix,created_at:now},secret:raw},201);
   }
   if (url.pathname.startsWith("/api/keys/") && request.method === "DELETE") {
