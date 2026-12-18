@@ -5,6 +5,9 @@ A Cloudflare Workers + Workers Static Assets application. The dashboard UI is se
 ## Implemented
 
 - Google OAuth sign-in with verified Google identity.
+- Email/password registration and sign-in with verified email ownership, PBKDF2 password hashing, rate limits and secure HttpOnly sessions.
+- Single-use, one-hour password reset links delivered through the administrator-configured Resend API.
+- Remember Me sessions (14 days) or shorter device sessions (8 hours).
 - Encrypted Gmail access and refresh tokens.
 - Multiple Gmail mailboxes connected to one workspace, with explicit manual mailbox selection.
 - Account-specific send history and a 500-successful-send rolling 24-hour application safety cap per mailbox.
@@ -12,7 +15,7 @@ A Cloudflare Workers + Workers Static Assets application. The dashboard UI is se
 - Three-line navigation menu, Ocean Blue responsive dashboard and animated sign-in experience, account management and notification preferences.
 - Email activity history and a production health endpoint.
 - Revocable API keys (SHA-256 hashes at rest, one-time secret display) and authenticated `POST /v1/emails` endpoint.
-- Sender-domain ownership verification using a DNS TXT challenge; custom `From` addresses require both domain verification and a matching Gmail / Workspace send-as alias.
+- Optional custom `From` addresses are passed to Gmail; Gmail / Workspace must already authorize the address as a Send mail as alias. No app-level domain verification is required.
 - User-owned email template CRUD and contact CRUD with explicit consent status tracking.
 
 ## Branding, sign-in and legal pages
@@ -47,21 +50,21 @@ The following product areas remain out of scope / not yet implemented:
 
 This project should not be described as a complete Resend replacement until these features, provider-policy review, security review and critical end-to-end tests are complete.
 
-## Product API and sender domains
+## Product APIs and email authentication
 
 - Dashboard API-key management: `GET/POST /api/keys`, `DELETE /api/keys/:id`. Raw keys are shown once; only SHA-256 hashes are stored.
 - Email API: `POST /v1/emails` with `Authorization: Bearer sv_live_...` and JSON `{ "to": "recipient@example.com", "subject": "Hello", "text": "Message" }`. Optional `account_id` selects an already-connected Gmail mailbox; `from` must belong to a verified domain.
 - Domain management: `GET/POST /api/domains`, `POST /api/domains/:id/verify`. Add the generated TXT record at `_sendvanta.<domain>` with value `sendvanta-verification=<token>`.
 - Templates: `GET/POST /api/templates`, `DELETE /api/templates/:id`.
 - Contacts: `GET/POST /api/contacts`, `DELETE /api/contacts/:id`. Contact consent defaults to `unknown`; no campaigns are sent from the contact list.
-- The dashboard defaults the optional sender address to `info@s-d.us.ci`. Verify `s-d.us.ci` in Domains and separately configure `info@s-d.us.ci` as a Gmail / Google Workspace send-as alias. DNS ownership verification alone does not authorize Gmail to send as that address.
+- Leave the optional `From` field blank to send from the selected Gmail account. If a custom address is entered, Gmail must already authorize it as a Send mail as alias.
 - Migration `0003_api_domains_templates_contacts.sql` is additive and is run by the deployment workflow before Worker deployment.
 
 ## Configuration
 
 - Production domain: `https://resend.s-d.us.ci`
 - Google OAuth callback: `https://resend.s-d.us.ci/auth/google/callback`
-- Worker secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, and `TURNSTILE_SECRET` (required to enable CAPTCHA). Worker variable: `TURNSTILE_SITE_KEY`.
+- Worker secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, `TURNSTILE_SECRET`, and `RESEND_API_KEY`. `RESEND_API_KEY` is the administrator-owned global key used for all password verification and reset emails; users never configure their own key.\n- GitHub Actions variable: `RESEND_FROM_EMAIL` (a sender address/domain already verified in the Resend provider). Worker variable: `TURNSTILE_SITE_KEY`.
 - D1 binding: `DB`, database `resend-db`.
 - `TOKEN_ENCRYPTION_KEY` must be 64 hexadecimal characters (32 random bytes). Never paste it into source code, logs or chat.
 
@@ -69,7 +72,7 @@ Google OAuth consent screen currently uses the Google project's configured audie
 
 ## Database migration
 
-The additive multi-mailbox/notification schema is recorded in `migrations/0002_multi_account_notifications.sql`. It was applied to the production D1 database on 2026-12-18. **Do not run that one-time file again against the already-migrated production database.** Legacy single-mailbox tokens remain readable from `oauth_tokens` and are supported while accounts are reconnected into the new table.
+The additive multi-mailbox/notification schema is recorded in `migrations/0002_multi_account_notifications.sql`. It was applied to the production D1 database on 2026-12-18. **Do not run that one-time file again against the already-migrated production database.** Legacy single-mailbox tokens remain readable from `oauth_tokens` and are supported while accounts are reconnected into the new table. Migrations `0004_email_password_auth.sql` and `0005_email_verification.sql` add password credentials, reset tokens, rate limits and email verification; they are applied by the deployment workflow. Existing domain rows are preserved.
 
 For a fresh database, first apply the original base schema documented in the project history, then apply the migration once using the D1 migration workflow appropriate to the target environment. Never apply production migrations without a backup/recovery plan.
 
