@@ -550,7 +550,7 @@ async function handle(request, env) {
     const id = crypto.randomUUID();
     try {
       const access = await accessTokenFor(accountId, user.id, env);
-      const mime = "To: " + to + "\r\nSubject: " + subject + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + message;
+      const mime = "To: " + to + "\r\n" + (fromEmail ? "From: " + fromEmail + "\r\n" : "") + "Subject: " + subject + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + message;
       const raw = b64url(new TextEncoder().encode(mime));
       const sent = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" }, body: JSON.stringify({ raw }) });
       const result = await sent.json();
