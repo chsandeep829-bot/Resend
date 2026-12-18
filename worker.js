@@ -406,7 +406,7 @@ async function handle(request, env) {
     const email = String(body.email || "").trim().toLowerCase();
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    if (!await consumeAuthLimit(env, "reset-ip:" + await sha256(ip), 5, 300) || !await consumeAuthLimit(env, "reset-email:" + await sha256(email), 5, 300)) return json({ error: "Too many requests. Please try again later." }, 429);
+    if (!await consumeAuthLimit(env, "reset-ip-email:" + await sha256(ip + "|" + email), 5, 300) || !await consumeAuthLimit(env, "reset-email:" + await sha256(email), 5, 300)) return json({ error: "Too many requests. Please try again later." }, 429);
     const user = await env.DB.prepare("SELECT u.id FROM users u JOIN password_credentials c ON c.user_id=u.id JOIN email_verifications v ON v.user_id=u.id WHERE lower(u.email)=?").bind(email).first();
     if (user) {
       const token = b64url(crypto.getRandomValues(new Uint8Array(32))), tokenHash = await sha256(token), created = Math.floor(Date.now() / 1000);
