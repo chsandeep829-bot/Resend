@@ -46,6 +46,16 @@ test("dashboard and login use an embedded Sendvanta logo and dashboard has a wor
   assert.ok(html.includes("async function logout()") && html.includes("api('/api/logout'"));
 });
 
+test("selecting a template auto-generates JSON variables from declared and inline placeholders", () => {
+  assert.match(html, /function getTemplateVariableKeys\\(template,kind\\)/);
+  assert.match(html, /JSON\\.parse\\(template\\.variables_json\\|\\|'\\[\\]'\\)/);
+  assert.match(html, /source\\.matchAll\\(\/{{\\\\s\\*\\(\\[a-zA-Z0-9_\\]\\+\\)\\\\s\\*}}\/g\\)/);
+  assert.match(html, /function populateTemplateVariables\\(template,kind\\)/);
+  assert.match(html, /JSON\\.stringify\\(values,null,2\\)/);
+  assert.match(html, /populateTemplateVariables\\(t,kind\\)/);
+  assert.match(html, /Fill these template variables before sending/);
+});
+
 test("dashboard exposes the Sendvanta Ocean Blue navigation and account controls", () => {
   assert.match(html, /--gold:/);
   assert.match(html, /--black:/);
