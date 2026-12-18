@@ -99,7 +99,9 @@ test("Sendvanta developer and workspace tools are backed by Worker APIs", () => 
   assert.match(html, /id="apiKeyName"/);
   assert.doesNotMatch(html, /data-page="domains"|id="domains"|senderDomain/);
   assert.doesNotMatch(worker, /url\.pathname === "\/api\/domains"/);
-  assert.match(html, /authorized Gmail alias/i);
+  assert.doesNotMatch(html, /fromEmail|FROM EMAIL \(OPTIONAL\)/i);
+  assert.match(html, /composeTemplate/);
+  assert.match(html, /Copy API example/);
 });
 test("email/password auth uses verified email, secure password hashes and reset tokens", () => {
   for (const route of ["/api/auth/register", "/api/auth/login", "/api/auth/verify-email", "/api/auth/forgot-password", "/api/auth/reset-password"]) assert.ok(worker.includes(route), "missing route " + route);
@@ -109,6 +111,10 @@ test("email/password auth uses verified email, secure password hashes and reset 
   assert.match(worker, /email_verifications/);
   assert.match(worker, /auth_rate_limits/);
   assert.match(worker, /RESEND_API_KEY/);
+  assert.match(worker, /\/api\/system-templates/);
+  assert.match(worker, /\/api\/send-template/);
+  assert.match(worker, /template_key/);
+  assert.doesNotMatch(worker, /fromEmail|from_email|body\.from/);
   assert.match(login, /id="email-login"/);
   assert.match(login, /id="create-account"/);
   assert.match(login, /id="forgot-password"/);
@@ -124,6 +130,7 @@ test("product and authentication migrations are additive and run before Worker d
   const migration = await readFile(new URL("../migrations/0003_api_domains_templates_contacts.sql", import.meta.url), "utf8");
   const authMigration = await readFile(new URL("../migrations/0004_email_password_auth.sql", import.meta.url), "utf8");
   const verifyMigration = await readFile(new URL("../migrations/0005_email_verification.sql", import.meta.url), "utf8");
+  const templatesMigration = await readFile(new URL("../migrations/0006_system_email_templates.sql", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../.github/workflows/sync-cloudflare-secrets.yml", import.meta.url), "utf8");
   assert.match(migration, /CREATE TABLE IF NOT EXISTS api_keys/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS sender_domains/);
@@ -132,6 +139,10 @@ test("product and authentication migrations are additive and run before Worker d
   assert.match(authMigration, /CREATE TABLE IF NOT EXISTS password_credentials/);
   assert.match(authMigration, /CREATE TABLE IF NOT EXISTS password_reset_tokens/);
   assert.match(verifyMigration, /CREATE TABLE IF NOT EXISTS email_verifications/);
+  assert.match(templatesMigration, /CREATE TABLE IF NOT EXISTS system_email_templates/);
+  assert.match(templatesMigration, /confirm_registration/);
+  assert.match(templatesMigration, /password_reset/);
+  assert.match(templatesMigration, /password_changed/);
   assert.match(workflow, /0004_email_password_auth\.sql/);
   assert.match(workflow, /0005_email_verification\.sql/);
   assert.ok(workflow.includes("RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}"));
