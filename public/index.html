@@ -259,7 +259,7 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
     <div class="field"><label for="sendAccount">SEND FROM</label><select id="sendAccount"><option value="">Connect a Gmail account first</option></select></div>
     <div class="field"><label for="to">RECIPIENT</label><input id="to" type="email" autocomplete="email" placeholder="recipient@example.com"></div>
     <div class="field"><label for="composeTemplate">EMAIL TEMPLATE</label><select id="composeTemplate"><option value="">Write a new email</option></select><p class="hint">Choose a Sendvanta system template or one of your saved templates. Variables can be supplied below as JSON.</p></div>
-    <div class="field" id="templateVariablesField" hidden><label for="templateVariables">TEMPLATE VARIABLES (JSON)</label><textarea id="templateVariables" rows="3" placeholder='{"user_email":"person@example.com","dashboard_url":"https://sendvanta.s-d.us.ci"}'></textarea></div>
+    <div class="field" id="templateVariablesField" hidden><label for="templateVariables">TEMPLATE VARIABLES (JSON)</label><textarea id="templateVariables" rows="5" spellcheck="false" placeholder='{"user_email":"recipient@example.com","dashboard_url":"https://sendvanta.s-d.us.ci"}'></textarea><p class="hint" id="templateVariablesHint">Selecting a template automatically creates its variable keys. Fill any blank values before sending.</p></div>
     <div class="field"><label for="subject">SUBJECT</label><input id="subject" maxlength="200" placeholder="A quick note"></div>
     <div class="field"><label for="body">MESSAGE</label><textarea id="body" maxlength="20000" placeholder="Write your message..."></textarea></div>
     <div class="form-actions"><button class="btn dark" id="sendButton" onclick="sendEmail()">Send email ↗</button></div>
@@ -390,7 +390,35 @@ function renderTemplateLists(){
 }
 async function copyTemplateToClipboard(kind,id){const t=kind==='system'?(window.sendvantaSystemTemplates||[]).find(x=>x.template_key===id):(window.sendvantaTemplates||[]).find(x=>x.id===id);if(!t)return;const body=t.text_body||t.body||'';const text='Subject: '+t.subject+'\n\n'+body;try{await navigator.clipboard.writeText(text);toast('Template copied.')}catch{toast('Clipboard unavailable. Select the template content manually.')}}
 function renderComposeTemplates(){const picker=$('composeTemplate');if(!picker)return;const selected=picker.value;const built=(window.sendvantaSystemTemplates||[]).map(t=>'<option value="system:'+escapeHtml(t.template_key)+'">Sendvanta · '+escapeHtml(t.name)+'</option>').join('');const personal=(window.sendvantaTemplates||[]).map(t=>'<option value="user:'+escapeHtml(t.id)+'">My template · '+escapeHtml(t.name)+'</option>').join('');picker.innerHTML='<option value="">Write a new email</option>'+built+personal;if([...picker.options].some(o=>o.value===selected))picker.value=selected}
-$('composeTemplate').addEventListener('change',()=>{$('templateVariablesField').hidden=!$('composeTemplate').value;$('subject').readOnly=!!$('composeTemplate').value;$('body').readOnly=!!$('composeTemplate').value;if(!$('composeTemplate').value){$('subject').value='';$('body').value='';return}const [kind,id]=$('composeTemplate').value.split(':');const t=kind==='system'?(window.sendvantaSystemTemplates||[]).find(x=>x.template_key===id):(window.sendvantaTemplates||[]).find(x=>x.id===id);if(t){$('subject').value=t.subject||'';$('body').value=t.text_body||t.body||''}});
+function getTemplateVariableKeys(template,kind){
+ const keys=new Set();
+ if(kind==='system'){
+  try{const declared=JSON.parse(template.variables_json||'[]');if(Array.isArray(declared))declared.forEach(k=>{if(typeof k==='string'&&/^[a-zA-Z0-9_]+$/.test(k))keys.add(k)})}catch{}
+ }
+ const source=[template.subject||'',template.text_body||template.body||''].join('\\n');
+ for(const match of source.matchAll(/{{\\s*([a-zA-Z0-9_]+)\\s*}}/g))keys.add(match[1]);
+ return [...keys];
+}
+function populateTemplateVariables(template,kind){
+ const values={};
+ for(const key of getTemplateVariableKeys(template,kind)){
+  if(['user_email','recipient_email','email'].includes(key))values[key]=$('to').value.trim();
+  else if(key==='dashboard_url')values[key]=location.origin;
+  else if(key==='signed_in_at')values[key]=new Date().toISOString();
+  else values[key]='';
+ }
+ $('templateVariables').value=JSON.stringify(values,null,2);
+ $('templateVariablesHint').textContent=Object.keys(values).length?'Variables generated from the selected template. Fill any blank values (especially one-time links) before sending.':'This template has no variables.';
+}
+$('composeTemplate').addEventListener('change',()=>{
+ const choice=$('composeTemplate').value;
+ $('templateVariablesField').hidden=!choice;
+ $('subject').readOnly=!!choice;$('body').readOnly=!!choice;
+ if(!choice){$('subject').value='';$('body').value='';$('templateVariables').value='';return}
+ const [kind,id]=choice.split(':');
+ const t=kind==='system'?(window.sendvantaSystemTemplates||[]).find(x=>x.template_key===id):(window.sendvantaTemplates||[]).find(x=>x.id===id);
+ if(t){$('subject').value=t.subject||'';$('body').value=t.text_body||t.body||'';populateTemplateVariables(t,kind)}
+});
 function copyApiExample(){const value=$('apiExample').textContent;navigator.clipboard?.writeText(value).then(()=>toast('API example copied.')).catch(()=>toast('Select and copy the example manually.'))}
 function editTemplate(id){const t=(window.sendvantaTemplates||[]).find(x=>x.id===id);if(!t)return;$('templateId').value=t.id;$('templateName').value=t.name;$('templateSubject').value=t.subject;$('templateBody').value=t.body;go('templates')}
 async function saveTemplate(){const payload={id:$('templateId').value||undefined,name:$('templateName').value.trim(),subject:$('templateSubject').value.trim(),body:$('templateBody').value};try{await api('/api/templates',{method:'POST',body:JSON.stringify(payload)});$('templateId').value='';$('templateName').value='';$('templateSubject').value='';$('templateBody').value='';await loadTemplates();toast('Template saved.')}catch(e){toast(e.message)}}
@@ -425,6 +453,7 @@ $('markAllRead').addEventListener('click',markAllRead);
 function connectMoreAccounts(){const count=Number($('additionalAccountCount')?.value||1);if(!Number.isInteger(count)||count<1||count>10){toast('Choose between 1 and 10 additional accounts.');return}localStorage.setItem('sendvanta_pending_account_connections',String(count));location.href='/auth/google?mode=connect'}
 async function sendEmail(){
  const to=$('to').value.trim(),subject=$('subject').value.trim(),body=$('body').value.trim(),account_id=$('sendAccount').value,templateChoice=$('composeTemplate').value;
+ if(templateChoice){try{const parsed=JSON.parse($('templateVariables').value||'{}');const missing=Object.entries(parsed).filter(([key,value])=>!String(value??'').trim()).map(([key])=>key);if(missing.length){toast('Fill these template variables before sending: '+missing.join(', '));return}}catch{}}
  if(!account_id){toast('Connect and select a Gmail account first.');go('accounts');return}
  if(!to||(!templateChoice&&(!subject||!body))){toast('Enter recipient, subject and message or choose a template.');return}
  let variables={};if(templateChoice){try{variables=JSON.parse($('templateVariables').value||'{}');if(!variables||Array.isArray(variables)||typeof variables!=='object')throw new Error()}catch{toast('Template variables must be a valid JSON object.');return}}
