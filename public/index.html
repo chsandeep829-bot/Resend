@@ -2,145 +2,187 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090b10"><title>Resend — Email API</title>
+<meta name="theme-color" content="#d5ae45">
+<meta name="description" content="Manage Gmail-connected email sending, account usage and notifications in Resend.">
+<title>Resend — Email workspace</title>
 <style>
-:root{color-scheme:dark;--bg:#090b10;--panel:#10141d;--panel2:#151b26;--line:#252d3b;--muted:#8993a5;--text:#f4f6fb;--green:#42d6a0;--blue:#829cff;--red:#ff7d87}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}button,input,textarea,select{font:inherit}.shell{display:flex;min-height:100vh}.side{width:245px;border-right:1px solid var(--line);padding:22px 14px;background:#0d1017;display:flex;flex-direction:column;flex-shrink:0}.brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:750;letter-spacing:-.7px;padding:0 10px 28px}.mark{width:28px;height:28px;border-radius:9px;background:var(--green);color:#06130e;display:grid;place-items:center;font-weight:900}.workspace{margin:0 6px 22px;padding:11px;border:1px solid var(--line);border-radius:10px;color:#dbe2ee;background:var(--panel);font-size:12px}.workspace small{display:block;color:var(--muted);margin-bottom:5px}.navlabel{color:#677286;text-transform:uppercase;font-size:10px;letter-spacing:1.2px;padding:0 11px 8px;margin-top:8px}.nav button{width:100%;border:0;background:transparent;color:#aeb8c8;text-align:left;padding:10px 11px;border-radius:8px;cursor:pointer;display:flex;gap:11px;align-items:center;margin:2px 0}.nav button:hover,.nav button.active{background:#1a2230;color:#fff}.nav button.active{box-shadow:inset 2px 0 var(--green)}.nav .ico{width:17px;text-align:center;color:#8794a9}.bottom{margin-top:auto;border-top:1px solid var(--line);padding-top:16px;color:var(--muted);font-size:12px}.profile{display:flex;align-items:center;gap:10px;padding:9px}.avatar{width:30px;height:30px;border-radius:50%;background:#273448;display:grid;place-items:center;color:#dce6fa}.main{flex:1;min-width:0}.top{height:65px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 32px}.crumb{color:var(--muted)}.status{font-size:12px;color:#f4c879;border:1px solid #594a2d;background:#251e13;padding:6px 9px;border-radius:20px}.content{max-width:1120px;margin:0 auto;padding:36px 32px 60px}.heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:26px}.heading h1{font-size:25px;letter-spacing:-.8px;margin:0 0 7px}.sub{color:var(--muted);margin:0}.btn{border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:#eaf0fa;padding:10px 14px;cursor:pointer}.btn.primary{background:var(--green);color:#06150f;border-color:var(--green);font-weight:700}.btn:disabled{opacity:.45;cursor:not-allowed}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}.statlabel{color:var(--muted);font-size:12px}.stat{font-size:27px;font-weight:700;margin:12px 0 5px}.hint{color:#778397;font-size:12px}.section{margin-top:20px}.section h2{font-size:15px;margin:0 0 14px}.notice{border:1px solid #3d3828;background:#1d1b14;border-radius:10px;padding:15px 17px;color:#d9c99f;line-height:1.55}.notice b{color:#f2dda5}.table{width:100%;border-collapse:collapse}.table th,.table td{padding:13px 10px;text-align:left;border-bottom:1px solid var(--line);font-size:12px}.table th{color:var(--muted);font-weight:500}.empty{text-align:center;color:var(--muted);padding:38px 12px}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{display:flex;flex-direction:column;gap:7px}.field.full{grid-column:1/-1}.field label{color:#aeb8c8;font-size:12px}.field input,.field textarea,.field select{width:100%;border:1px solid var(--line);border-radius:8px;background:#0b0f16;color:var(--text);padding:11px;outline:none}.field textarea{min-height:120px;resize:vertical}.field input:focus,.field textarea:focus{border-color:#647bd1}.page{display:none}.page.show{display:block}.pill{font-size:11px;border-radius:20px;padding:4px 8px;background:#1c3029;color:var(--green)}.toast{position:fixed;bottom:22px;right:22px;background:#202938;border:1px solid #354256;border-radius:9px;padding:12px 16px;display:none;max-width:340px;z-index:5}.mobile{display:none}
-@media(max-width:760px){.side{width:62px;padding:15px 7px}.brand{padding:0 9px 24px}.brand span,.workspace,.navlabel,.nav button .txt,.bottom .profile span{display:none}.nav button{justify-content:center;padding:12px 7px}.bottom .profile{justify-content:center}.top{padding:0 16px}.content{padding:25px 16px}.grid{grid-template-columns:1fr}.heading{align-items:flex-start}.formgrid{grid-template-columns:1fr}.field.full{grid-column:auto}}
+:root{color-scheme:light;--gold:#d7b247;--gold-light:#f0d47c;--gold-deep:#a77d18;--black:#11110f;--black-soft:#24231f;--white:#fff9e9;--ink:#191813;--muted:#625a45;--line:#b99943;--green:#245c3d;--red:#8c2e25;--shadow:0 12px 30px #4c390d20}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--gold);color:var(--ink);font:14px Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.01em}button,input,textarea,select{font:inherit}button,a,select{touch-action:manipulation}a{color:inherit}.app{min-height:100vh}.topbar{height:72px;background:var(--black);color:var(--white);display:flex;align-items:center;justify-content:space-between;padding:0 clamp(16px,4vw,48px);position:sticky;top:0;z-index:10;box-shadow:0 5px 18px #1a140b35}.brand{display:flex;align-items:center;gap:11px;font-size:21px;font-weight:760;letter-spacing:-1px}.brandmark{width:33px;height:33px;border-radius:10px 10px 10px 3px;background:var(--gold);color:var(--black);display:grid;place-items:center;font-weight:900;font-size:20px}.top-actions{display:flex;align-items:center;gap:10px}.iconbtn{width:42px;height:42px;border:1px solid #5e512d;border-radius:10px;background:#1d1c18;color:var(--white);display:grid;place-items:center;cursor:pointer;position:relative}.iconbtn:hover{background:#343024}.hamb{display:flex;flex-direction:column;gap:5px}.hamb i{display:block;width:18px;height:2px;background:var(--gold);border-radius:2px}.bellcount{position:absolute;right:-5px;top:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:20px;background:var(--gold);color:var(--black);font-size:10px;font-weight:800;display:grid;place-items:center}.topstatus{font-size:11px;color:var(--gold-light);border:1px solid #65552e;border-radius:20px;padding:7px 10px}.menu-panel,.notification-panel{display:none;position:absolute;right:clamp(12px,4vw,48px);top:62px;width:min(330px,calc(100vw - 24px));background:var(--black);border:1px solid #69572b;border-radius:13px;padding:10px;box-shadow:0 18px 45px #15110a55;z-index:20}.menu-panel.open,.notification-panel.open{display:block}.menu-title{color:var(--gold);font-size:10px;letter-spacing:1.5px;padding:9px 11px}.menu-panel button{width:100%;border:0;background:transparent;color:var(--white);text-align:left;padding:12px;border-radius:8px;cursor:pointer}.menu-panel button:hover,.menu-panel button.active{background:#39301b;color:var(--gold-light)}.notification-panel{width:min(390px,calc(100vw - 24px));max-height:70vh;overflow:auto}.notification-head{display:flex;justify-content:space-between;align-items:center;color:var(--gold);padding:7px 6px 12px}.notification-head button{border:0;background:none;color:var(--gold-light);cursor:pointer;font-size:11px}.notification-item{background:#211f19;border:1px solid #514326;color:var(--white);border-radius:9px;padding:12px;margin:7px 0}.notification-item.unread{border-left:3px solid var(--gold)}.notification-item b{display:block;color:var(--gold-light);font-size:12px;margin-bottom:5px}.notification-item p{font-size:11px;line-height:1.55;color:#e0d6bd;margin:0}.notification-item small{display:block;color:#a99a75;margin-top:7px;font-size:10px}.main{max-width:1240px;margin:0 auto;padding:36px clamp(16px,4vw,48px) 70px}.page{display:none;animation:appear .18s ease}.page.show{display:block}.heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:25px}.eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:1.7px;color:#4b3a13;font-weight:800;margin-bottom:9px}.heading h1{font-family:Georgia,"Times New Roman",serif;font-size:clamp(30px,4vw,43px);font-weight:500;letter-spacing:-1.4px;margin:0 0 8px;color:#17150e}.sub{color:#554a30;line-height:1.6;margin:0;font-size:13px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 15px;border:1px solid #9e7b27;border-radius:8px;background:var(--white);color:var(--black);font-weight:700;font-size:12px;text-decoration:none;cursor:pointer;transition:transform .15s,box-shadow .15s}.btn:hover{transform:translateY(-1px);box-shadow:0 6px 14px #5a430d22}.btn.dark{background:var(--black);color:var(--gold-light);border-color:var(--black)}.btn.gold{background:var(--gold);color:var(--black);border-color:#9f7922}.btn:disabled{opacity:.55;cursor:not-allowed;transform:none}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}.card{background:var(--white);border:1px solid #b9973d;border-radius:13px;padding:20px;box-shadow:var(--shadow);min-width:0}.stat-label{font-size:11px;color:#625636;font-weight:700;letter-spacing:.03em}.stat{font-family:Georgia,serif;font-size:38px;letter-spacing:-1px;margin:13px 0 3px;color:#17150e}.hint{font-size:11px;color:#766b50;line-height:1.55}.section{margin-top:18px}.section-title{font-size:14px;font-weight:800;margin:0 0 13px}.notice{background:var(--black);color:var(--white);border-radius:13px;padding:20px;border:1px solid #3c321b;box-shadow:var(--shadow);line-height:1.65}.notice b{color:var(--gold-light)}.notice p{margin:6px 0 14px;color:#e1d8c1;font-size:12px}.notice .btn{margin-top:5px}.usagebar{height:9px;border-radius:20px;background:#e5d7ad;overflow:hidden;margin-top:11px}.usagebar span{display:block;height:100%;width:0;background:var(--black);border-radius:20px;transition:width .2s}.tablewrap{overflow:auto}.table{width:100%;border-collapse:collapse;min-width:550px}.table th,.table td{padding:13px 10px;border-bottom:1px solid #e8ddb9;text-align:left;font-size:12px}.table th{color:#6b5b35;font-size:10px;text-transform:uppercase;letter-spacing:.8px}.pill{display:inline-flex;padding:4px 8px;border-radius:20px;background:#e9e0c2;color:#3f341b;font-size:10px;font-weight:750}.pill.good{background:#dce9d7;color:#245c3d}.pill.bad{background:#f2d9d3;color:#8c2e25}.field{display:flex;flex-direction:column;gap:7px;margin-bottom:15px}.field label{font-size:11px;font-weight:800;color:#514322}.field input,.field textarea,.field select{width:100%;padding:12px;border:1px solid #bba15e;border-radius:8px;background:#fffdf5;color:#1b1912;outline:none}.field textarea{min-height:145px;resize:vertical;line-height:1.55}.field input:focus,.field textarea:focus,.field select:focus,button:focus-visible,a:focus-visible{outline:3px solid #17150e;outline-offset:2px}.form-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}.two-col{display:grid;grid-template-columns:1.2fr .8fr;gap:15px}.account{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid #e7dbb6}.account:last-child{border-bottom:0}.account strong{display:block;font-size:12px;overflow-wrap:anywhere}.account small{color:#796b4c;font-size:10px}.account-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.account-actions button{padding:7px 9px;font-size:10px}.switchrow{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid #e7dbb6}.switchrow:last-child{border-bottom:0}.switchrow b{font-size:12px}.switchrow p{font-size:11px;color:#796b4c;margin:4px 0 0;line-height:1.5}.switch{width:44px;height:25px;accent-color:#17150e}.empty{text-align:center;color:#796b4c;padding:30px 10px;font-size:12px;line-height:1.7}.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(520px,calc(100vw - 28px));background:var(--black);color:var(--white);border:1px solid #725d2c;border-radius:10px;padding:13px 17px;box-shadow:0 12px 30px #1a130a55;z-index:50;font-size:12px;line-height:1.5;display:none}.toast.show{display:block}.warn{color:var(--red);font-weight:750}.muted{color:#766b50}.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.coming{opacity:.78}.coming .pill{background:#e7dfc8;color:#61512b}
+@keyframes appear{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media(max-width:850px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.two-col{grid-template-columns:1fr}}
+@media(max-width:560px){.topbar{height:62px}.brand{font-size:18px}.brandmark{width:29px;height:29px}.topstatus{display:none}.main{padding-top:27px}.heading{align-items:flex-start;flex-direction:column}.cards{grid-template-columns:1fr;gap:10px}.card{padding:16px}.stat{font-size:32px}.account{align-items:flex-start;flex-direction:column}.account-actions{width:100%}.account-actions button{flex:1}.notification-panel,.menu-panel{top:56px;right:8px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="topbar">
+  <div class="brand"><div class="brandmark">R</div><span>resend</span></div>
+  <div class="top-actions">
+    <span class="topstatus" id="connectionStatus">CHECKING CONNECTION</span>
+    <button class="iconbtn" id="notificationButton" aria-label="Notifications" aria-expanded="false"><span aria-hidden="true">♧</span><span class="bellcount" id="notificationCount" hidden>0</span></button>
+    <button class="iconbtn" id="menuButton" aria-label="Open navigation menu" aria-expanded="false"><span class="hamb" aria-hidden="true"><i></i><i></i><i></i></span></button>
+  </div>
+  <nav class="menu-panel" id="menuPanel" aria-label="Main menu">
+    <div class="menu-title">WORKSPACE MENU</div>
+    <button data-page="overview" class="active">Overview</button>
+    <button data-page="emails">Send email</button>
+    <button data-page="logs">Email activity</button>
+    <button data-page="accounts">Gmail accounts</button>
+    <button data-page="notifications">Notifications</button>
+    <button data-page="settings">Settings</button>
+    <div class="menu-title">MORE TOOLS</div>
+    <button data-page="api">API keys <span class="pill">Next phase</span></button>
+    <button data-page="domains">Domains <span class="pill">Next phase</span></button>
+    <button data-page="templates">Templates <span class="pill">Next phase</span></button>
+    <button data-page="contacts">Contacts <span class="pill">Next phase</span></button>
+  </nav>
+  <section class="notification-panel" id="notificationPanel" aria-label="Recent notifications">
+    <div class="notification-head"><strong>Notifications</strong><button id="markAllRead">Mark all read</button></div>
+    <div id="notificationItems"><div class="empty">No notifications yet.</div></div>
+  </section>
+</header>
 
-/* Resend visual system — warm paper, ink, and signal orange */
-:root{
- color-scheme:light;
- --bg:#f5f4ef;--panel:#fffefa;--panel2:#f1f0e9;--line:#e5e3da;
- --muted:#77786f;--text:#20251f;--green:#245c48;--blue:#315e9b;--red:#b94b43;
- --ink:#20251f;--accent:#e16b4b;--soft:#e9eee8;--shadow:0 12px 32px rgba(31,39,31,.055)
-}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px;letter-spacing:-.01em}
-button,input,textarea,select{font:inherit}
-.shell{min-height:100vh}
-.side{width:252px;padding:27px 17px 18px;background:#202a24;border:0;color:#f7f6ef}
-.brand{font-size:21px;letter-spacing:-1.1px;padding:0 10px 31px;color:#fffefa}
-.mark{width:31px;height:31px;border-radius:10px 10px 10px 3px;background:#e16b4b;color:#fff;font-size:18px;box-shadow:0 5px 14px #101b1640}
-.workspace{margin:0 3px 27px;padding:13px 12px;border:1px solid #ffffff20;border-radius:11px;background:#ffffff0b;color:#f4f3e9}
-.workspace small{color:#a9b5a9;font-size:9px;letter-spacing:1.4px}
-.navlabel{color:#93a296;font-size:9px;letter-spacing:1.5px;padding:0 11px 9px;margin-top:13px}
-.nav button{color:#c4cec5;border-radius:8px;padding:10px 11px;margin:3px 0;transition:background .18s,color .18s}
-.nav button:hover{background:#ffffff12;color:#fff}
-.nav button.active{background:#35443a;color:#fff;box-shadow:inset 3px 0 #e16b4b}
-.nav .ico{color:#a7b5a8;font-size:15px}
-.bottom{border-color:#ffffff20;color:#c4cec5}
-.profile{padding:13px 9px}
-.avatar{background:#e8c6a9;color:#493a2d;font-weight:700}
-.main{background:var(--bg)}
-.top{height:66px;padding:0 38px;background:rgba(250,249,245,.86);border-color:var(--line);backdrop-filter:blur(14px);position:sticky;top:0;z-index:4}
-.crumb{color:#77786f;font-size:12px}
-.crumb b{color:#252c26;font-weight:650}
-.status{font-size:11px;color:#795d32;border:1px solid #eadfc7;background:#f7f0df;padding:7px 11px;border-radius:7px}
-.content{max-width:1160px;padding:43px 42px 72px}
-.heading{margin-bottom:27px;align-items:center}
-.heading h1{font-family:Georgia,"Times New Roman",serif;font-size:35px;line-height:1.12;letter-spacing:-1.15px;font-weight:500;color:#202820;margin-bottom:9px}
-.sub{color:#77786f;line-height:1.6;font-size:13px}
-.btn{border:1px solid #dcded5;border-radius:7px;background:#fffefa;color:#303b32;padding:10px 15px;font-size:12px;font-weight:650;transition:transform .16s,box-shadow .16s,background .16s}
-.btn:hover{background:#f7f7f1;box-shadow:0 5px 14px #1e2b2012;transform:translateY(-1px)}
-.btn.primary{background:#245c48;color:#fffefa;border-color:#245c48}
-.btn.primary:hover{background:#1d4d3c;box-shadow:0 6px 16px #245c4825}
-.btn:focus-visible,.nav button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #e16b4b;outline-offset:3px}
-.grid{gap:16px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:21px;box-shadow:var(--shadow)}
-.grid .card{min-height:139px;position:relative;overflow:hidden}
-.grid .card:after{content:"";position:absolute;width:76px;height:76px;border:1px solid #e9e8df;border-radius:50%;right:-27px;top:-30px;pointer-events:none}
-.statlabel{color:#77786f;font-size:11px;letter-spacing:.025em}
-.stat{font-family:Georgia,"Times New Roman",serif;font-size:34px;letter-spacing:-1px;font-weight:500;margin:15px 0 4px;color:#202820}
-.hint{color:#898a80;font-size:11px;line-height:1.55}
-.section{margin-top:20px}
-.section h2,.card h2{font-size:13px;letter-spacing:-.01em;color:#2a342c;font-weight:700}
-.notice{border:1px solid #e8d6c7;background:#fbf2e9;border-radius:11px;padding:20px 21px;color:#665547;line-height:1.7;position:relative;overflow:hidden}
-.notice:before{content:"";position:absolute;right:-28px;top:-54px;width:170px;height:170px;border:1px solid #e9d9ca;border-radius:50%;box-shadow:0 0 0 18px #e9d9ca35,0 0 0 37px #e9d9ca20}
-.notice b{color:#3b3028;font-size:13px}
-.notice .btn{position:relative;z-index:1}
-.table th,.table td{padding:14px 11px;border-color:#eeede6;font-size:12px}
-.table th{color:#85867d}
-.empty{padding:48px 14px;color:#85867d;line-height:1.8}
-.formgrid{gap:17px}
-.field{gap:8px}
-.field label{color:#4f594f;font-size:11px;font-weight:650}
-.field input,.field textarea,.field select{border:1px solid #dfdfd6;border-radius:7px;background:#fffefa;color:#20251f;padding:12px 13px;transition:border .16s,box-shadow .16s}
-.field input::placeholder,.field textarea::placeholder{color:#a3a49a}
-.field input:focus,.field textarea:focus,.field select:focus{border-color:#789582;box-shadow:0 0 0 3px #245c4812;outline:none}
-.field textarea{min-height:145px;line-height:1.6}
-.page{animation:page-in .24s ease both}
-.pill{background:#e9eee8;color:#245c48}
-.toast{bottom:24px;right:24px;background:#202a24;color:#fffefa;border:1px solid #3e5144;border-radius:8px;box-shadow:0 12px 30px #111a1430;font-size:12px;line-height:1.5}
-a{color:#245c48}
-@keyframes page-in{from{opacity:.45;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
-@media(max-width:900px){.side{width:218px}.content{padding:34px 25px 60px}.top{padding:0 25px}}
-@media(max-width:760px){
- .shell{display:flex;flex-direction:column}
- .side{width:100%;height:auto;min-height:0;padding:13px 13px 10px;position:sticky;top:0;z-index:8;box-shadow:0 5px 18px #15251c20}
- .brand{padding:0 7px 12px;font-size:19px}
- .mark{width:27px;height:27px}
- .workspace,.navlabel,.bottom{display:none}
- .nav{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding:0 0 2px}
- .nav::-webkit-scrollbar{display:none}
- .nav button{flex:0 0 auto;width:auto;margin:0;padding:9px 11px;gap:7px;font-size:11px}
- .nav button .txt{display:inline}
- .nav .ico{width:auto;font-size:13px}
- .main{width:100%}
- .top{height:52px;padding:0 17px;position:static}
- .content{padding:28px 16px 52px}
- .heading{gap:14px;align-items:flex-start;flex-wrap:wrap}
- .heading h1{font-size:30px}
- .grid{grid-template-columns:1fr;gap:10px}
- .grid .card{min-height:116px;padding:17px}
- .stat{font-size:30px;margin:9px 0 2px}
- .card{padding:17px}
- .notice{padding:17px}
- .formgrid{grid-template-columns:1fr;gap:14px}
- .field.full{grid-column:auto}
- .toast{left:14px;right:14px;bottom:14px;max-width:none}
-}
-@media(min-width:761px) and (max-width:1050px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid .card:last-child{grid-column:1/-1}}
+<main class="main">
+<section class="page show" id="overview">
+  <div class="heading"><div><div class="eyebrow">WORKSPACE / OVERVIEW</div><h1>Your email desk.</h1><p class="sub">A clear view of your connected mailboxes and sending activity.</p></div><button class="btn dark" onclick="go('emails')">＋ Compose email</button></div>
+  <div class="cards">
+    <article class="card"><div class="stat-label">SENT IN LAST 24 HOURS</div><div class="stat" id="sentTotal">0</div><div class="hint">Across connected Gmail accounts</div></article>
+    <article class="card"><div class="stat-label">CONNECTED MAILBOXES</div><div class="stat" id="accountTotal">0</div><div class="hint">Each account is separately authorized</div></article>
+    <article class="card"><div class="stat-label">UNREAD NOTIFICATIONS</div><div class="stat" id="unreadTotal">0</div><div class="hint">Milestones at every 100 successful sends</div></article>
+  </div>
+  <div class="section notice" id="accountPrompt"><b>Connect your Gmail account</b><p>Authorize a mailbox to start sending. You can add more mailboxes later and choose which one to use.</p><a class="btn gold" href="/auth/google">Connect Gmail</a></div>
+  <div class="section two-col">
+    <article class="card"><h2 class="section-title">Mailbox usage</h2><div id="overviewUsage" class="empty">Connect Gmail to see usage.</div></article>
+    <article class="card"><h2 class="section-title">Recent activity</h2><div id="recentActivity" class="empty">No email activity yet.</div></article>
+  </div>
+</section>
 
-</style></head>
-<body><div class="shell">
-<aside class="side"><div class="brand"><div class="mark">r</div><span>resend</span></div>
-<div class="workspace"><small>WORKSPACE</small><b>Personal workspace</b></div>
-<div class="navlabel">Platform</div><nav class="nav">
-<button class="active" data-page="overview"><span class="ico">▦</span><span class="txt">Overview</span></button>
-<button data-page="emails"><span class="ico">↗</span><span class="txt">Send email</span></button>
-<button data-page="logs"><span class="ico">≡</span><span class="txt">Email logs</span></button>
-<button data-page="keys"><span class="ico">⌘</span><span class="txt">API keys</span></button>
-<button data-page="domains"><span class="ico">◎</span><span class="txt">Domains</span></button>
-<div class="navlabel">Manage</div>
-<button data-page="templates"><span class="ico">▤</span><span class="txt">Templates</span></button>
-<button data-page="contacts"><span class="ico">♙</span><span class="txt">Contacts</span></button>
-<button data-page="settings"><span class="ico">⚙</span><span class="txt">Settings</span></button>
-</nav><div class="bottom"><div class="profile"><div class="avatar">S</div><span>Workspace owner</span></div></div></aside>
-<main class="main"><header class="top"><div class="crumb">Workspace / <b id="crumb">Overview</b></div><div class="status" id="gmailStatus">● Checking Gmail…</div></header>
-<div class="content">
-<section class="page show" id="overview"><div class="heading"><div><h1>Overview</h1><p class="sub">Your email infrastructure at a glance.</p></div><button class="btn primary" onclick="go('emails')">＋ Send email</button></div>
-<div class="grid"><div class="card"><div class="statlabel">Emails sent today</div><div class="stat">0</div><div class="hint">Daily usage will appear here</div></div><div class="card"><div class="statlabel">Successful deliveries</div><div class="stat">—</div><div class="hint">Delivery tracking not connected</div></div><div class="card"><div class="statlabel">Active API keys</div><div class="stat">0</div><div class="hint">Create a key to use the API</div></div></div>
-<div class="section notice" id="connectNotice"><b>Connect your Gmail account</b><br>Each user connects their own Google account. Your Gmail authorization is stored encrypted and isolated to your workspace.<br><br><a class="btn primary" href="/auth/google" style="display:inline-block;text-decoration:none">Connect Gmail</a></div>
-<div class="section card"><h2>Quick start</h2><table class="table"><tbody><tr><td>1. Connect your Gmail account</td><td><span class="hint">Pending</span></td></tr><tr><td>2. Create an API key</td><td><span class="hint">Pending</span></td></tr><tr><td>3. Send your first test email</td><td><span class="hint">Pending</span></td></tr></tbody></table></div></section>
-<section class="page" id="emails"><div class="heading"><div><h1>Send an email</h1><p class="sub">Send a test message through your connected Gmail account.</p></div></div><div class="card"><div class="formgrid"><div class="field full"><label>From</label><input value="Connect Gmail to choose a sender" disabled></div><div class="field full"><label>To</label><input id="to" type="email" placeholder="recipient@example.com"></div><div class="field full"><label>Subject</label><input id="subject" placeholder="Hello from Resend"></div><div class="field full"><label>Message</label><textarea id="body" placeholder="Write your email..."></textarea></div></div><div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn primary" id="send" onclick="sendTest()">Send test email</button></div><p class="hint" id="sendHint" style="margin-bottom:0">Gmail connection is required before sending.</p></div></section>
-<section class="page" id="logs"><div class="heading"><div><h1>Email logs</h1><p class="sub">Track requests and sending status.</p></div></div><div class="card"><div class="empty">No email activity yet.<br>Your send history will appear here.</div></div></section>
-<section class="page" id="keys"><div class="heading"><div><h1>API keys</h1><p class="sub">Authenticate requests to the Resend API.</p></div><button class="btn primary" onclick="toast('API key creation will be enabled after secure database setup.')">＋ Create API key</button></div><div class="card"><div class="empty">No API keys created yet.</div></div></section>
-<section class="page" id="domains"><div class="heading"><div><h1>Domains</h1><p class="sub">Manage sender domains and verification.</p></div><button class="btn" onclick="toast('Domain verification setup is coming next.')">＋ Add domain</button></div><div class="card"><div class="empty">No sending domains added.<br>Gmail-connected sending can be tested before domain verification.</div></div></section>
-<section class="page" id="templates"><div class="heading"><div><h1>Templates</h1><p class="sub">Reusable email content.</p></div><button class="btn" onclick="toast('Template editor is coming next.')">＋ New template</button></div><div class="card"><div class="empty">No templates yet.</div></div></section>
-<section class="page" id="contacts"><div class="heading"><div><h1>Contacts</h1><p class="sub">Organize your recipients.</p></div><button class="btn" onclick="toast('Contact management is coming next.')">＋ Add contact</button></div><div class="card"><div class="empty">Your contacts will appear here.</div></div></section>
-<section class="page" id="settings"><div class="heading"><div><h1>Settings</h1><p class="sub">Workspace and provider configuration.</p></div></div><div class="card"><h2>Gmail connection</h2><p class="sub" id="accountStatus">Connect your Google account to send email. Every user authorizes their own Gmail mailbox.</p><a class="btn primary" href="/auth/google" id="connectBtn" style="display:inline-block;text-decoration:none">Connect Gmail</a> <button class="btn" id="disconnectBtn" style="display:none" onclick="disconnectGmail()">Disconnect</button><div class="section"><h2>App domain</h2><p>https://resend.s-d.us.ci</p></div></div></section>
-</div></main></div><div class="toast" id="toast"></div>
+<section class="page" id="emails">
+  <div class="heading"><div><div class="eyebrow">MESSAGING</div><h1>Compose an email.</h1><p class="sub">Choose a connected Gmail mailbox and send a message.</p></div></div>
+  <article class="card">
+    <div class="field"><label for="sendAccount">SEND FROM</label><select id="sendAccount"><option value="">Connect a Gmail account first</option></select></div>
+    <div class="field"><label for="to">RECIPIENT</label><input id="to" type="email" autocomplete="email" placeholder="recipient@example.com"></div>
+    <div class="field"><label for="subject">SUBJECT</label><input id="subject" maxlength="200" placeholder="A quick note"></div>
+    <div class="field"><label for="body">MESSAGE</label><textarea id="body" maxlength="20000" placeholder="Write your message..."></textarea></div>
+    <div class="form-actions"><button class="btn dark" id="sendButton" onclick="sendEmail()">Send email ↗</button></div>
+    <p class="hint" id="sendHint">Sending is limited by Gmail and app safety limits. The app does not automatically rotate accounts.</p>
+  </article>
+  <div class="section notice" id="limitNotice" hidden><b>This mailbox reached 500 successful sends in the last 24 hours.</b><p>Connect another Gmail mailbox, then select it yourself if its use complies with Google's policies and limits.</p><a class="btn gold" href="/auth/google?mode=connect">Connect another account</a></div>
+</section>
+
+<section class="page" id="logs">
+  <div class="heading"><div><div class="eyebrow">ACTIVITY</div><h1>Email activity.</h1><p class="sub">Recent successful and failed send attempts.</p></div><button class="btn" onclick="loadLogs()">Refresh</button></div>
+  <article class="card tablewrap"><table class="table"><thead><tr><th>Recipient</th><th>Subject</th><th>From mailbox</th><th>Status</th><th>Date</th></tr></thead><tbody id="logRows"><tr><td colspan="5" class="empty">No email activity yet.</td></tr></tbody></table></article>
+</section>
+
+<section class="page" id="accounts">
+  <div class="heading"><div><div class="eyebrow">MAILBOXES</div><h1>Gmail accounts.</h1><p class="sub">Connect, review and manually choose your sending mailbox.</p></div><a class="btn dark" href="/auth/google?mode=connect">＋ Connect account</a></div>
+  <article class="card"><h2 class="section-title">Connected accounts</h2><div id="accountList"><div class="empty">Sign in and connect Gmail to manage mailboxes.</div></div></article>
+  <p class="hint section">The 500-email app safety cap applies to each mailbox over a rolling 24-hour window. Google may impose lower or different limits. No automatic account rotation is performed.</p>
+</section>
+
+<section class="page" id="notifications">
+  <div class="heading"><div><div class="eyebrow">WORKSPACE</div><h1>Notifications.</h1><p class="sub">Milestone alerts are created at every 100 successful emails per mailbox.</p></div><button class="btn" onclick="markAllRead()">Mark all read</button></div>
+  <article class="card"><div id="fullNotificationList"><div class="empty">No notifications yet.</div></div></article>
+</section>
+
+<section class="page" id="settings">
+  <div class="heading"><div><div class="eyebrow">PREFERENCES</div><h1>Settings.</h1><p class="sub">Manage connected accounts, sending defaults and workspace alerts.</p></div></div>
+  <div class="two-col">
+    <article class="card"><h2 class="section-title">Sending preferences</h2>
+      <div class="field"><label for="defaultAccount">DEFAULT SENDING ACCOUNT</label><select id="defaultAccount"><option value="">No account connected</option></select></div>
+      <div class="switchrow"><div><b>Email milestone notifications</b><p>Show an in-app notification after every 100 successful sends per mailbox.</p></div><input class="switch" type="checkbox" id="milestoneToggle" checked></div>
+      <div class="form-actions" style="margin-top:15px"><button class="btn dark" onclick="saveSettings()">Save settings</button></div>
+    </article>
+    <article class="card"><h2 class="section-title">Account security</h2>
+      <p class="hint">Google OAuth access is stored encrypted. Each mailbox is authorized separately by its owner.</p>
+      <div class="section"><a class="btn gold" href="/auth/google?mode=connect">＋ Connect another Gmail</a></div>
+      <div class="section"><button class="btn" onclick="logout()">Sign out of this workspace</button></div>
+      <p class="hint section">Signing out removes this browser session. It does not revoke Google access; disconnect a mailbox from the Gmail accounts page.</p>
+    </article>
+  </div>
+  <article class="card section"><h2 class="section-title">Workspace information</h2><div class="switchrow"><div><b>Service</b><p>Resend email workspace</p></div><span class="pill">Gmail API</span></div><div class="switchrow"><div><b>Application safety cap</b><p>500 successful emails per mailbox per rolling 24 hours. Google's own quota may be lower.</p></div><span class="pill">500 / mailbox</span></div><div class="switchrow"><div><b>Milestone alerts</b><p>100, 200, 300, 400 and 500 sends.</p></div><span class="pill">Enabled by default</span></div></article>
+</section>
+
+<section class="page coming" id="api"><div class="heading"><div><div class="eyebrow">DEVELOPER TOOLS</div><h1>API keys.</h1><p class="sub">Secure API key issuance and rotation are not yet implemented.</p></div></div><article class="card"><span class="pill">Next phase</span><p class="hint">This control is intentionally not presented as active until server-side key hashing, one-time secret display, revocation and authorization are implemented.</p></article></section>
+<section class="page coming" id="domains"><div class="heading"><div><div class="eyebrow">SENDING IDENTITY</div><h1>Domains.</h1><p class="sub">Domain verification is not yet implemented.</p></div></div><article class="card"><span class="pill">Next phase</span><p class="hint">Domain ownership checks and sender verification must be implemented before enabling custom sender domains.</p></article></section>
+<section class="page coming" id="templates"><div class="heading"><div><div class="eyebrow">CONTENT</div><h1>Templates.</h1><p class="sub">Reusable templates are not yet implemented.</p></div></div><article class="card"><span class="pill">Next phase</span><p class="hint">Template CRUD and safe variable rendering are planned for the next phase.</p></article></section>
+<section class="page coming" id="contacts"><div class="heading"><div><div class="eyebrow">AUDIENCE</div><h1>Contacts.</h1><p class="sub">Contact management is not yet implemented.</p></div></div><article class="card"><span class="pill">Next phase</span><p class="hint">Contact import, consent tracking, unsubscribe handling and list management need to be implemented before bulk campaigns.</p></article></section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
 <script>
-function go(page){document.querySelectorAll('.page').forEach(x=>x.classList.remove('show'));document.getElementById(page).classList.add('show');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===page));document.getElementById('crumb').textContent=page.charAt(0).toUpperCase()+page.slice(1)}
-document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));
-let toastTimer;function toast(s){const el=document.getElementById('toast');el.textContent=s;el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display='none',3500)}
-async function sendTest(){const to=document.getElementById('to').value,subject=document.getElementById('subject').value,body=document.getElementById('body').value;if(!to||!subject||!body){toast('Please fill in the recipient, subject and message.');return}try{const r=await fetch('/api/test-email',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({to,subject,body})});const d=await r.json();toast(d.error||'Email service is not configured yet.')}catch(e){toast('Could not reach the email API. Try again later.')}}
-
-async function refreshAccount(){try{const r=await fetch('/api/me');const d=await r.json();const connected=!!(d.user&&d.connected);document.getElementById('gmailStatus').textContent=connected?'● Gmail connected':'● Gmail not connected';document.getElementById('accountStatus').textContent=connected?'Connected as '+d.user.email:'Connect your Google account to send email. Each user authorizes their own mailbox.';document.getElementById('connectBtn').style.display=connected?'none':'inline-block';document.getElementById('disconnectBtn').style.display=connected?'inline-block':'none';if(connected){document.querySelector('.notice').innerHTML='<b>Gmail is connected</b><br>Sending is enabled for '+d.user.email+'. Your account is isolated from other workspaces.';document.querySelector('#emails input[disabled]').value=d.user.email;document.getElementById('sendHint').textContent='Sending through your connected Gmail account.'}}catch(e){}}
-async function disconnectGmail(){try{await fetch('/api/logout',{method:'POST'});location.reload()}catch(e){toast('Could not disconnect right now.')}}
-refreshAccount();
-
-fetch('/api/health').then(r=>r.json()).then(d=>{if(d.status==='ok')document.querySelector('.crumb').title='API online'}).catch(()=>{});
-</script></body></html>
+const $=id=>document.getElementById(id);
+let accounts=[],notifications=[],settings={selected_account_id:null,email_milestone_notifications:1},toastTimer;
+function toast(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),4500)}
+async function api(path,options={}){const response=await fetch(path,{credentials:'same-origin',...options,headers:{...(options.headers||{}),...(options.body?{'content-type':'application/json'}:{})}});let data={};try{data=await response.json()}catch{}if(!response.ok){const error=new Error(data.error||'Request failed.');error.status=response.status;error.data=data;throw error}return data}
+function go(page){document.querySelectorAll('.page').forEach(el=>el.classList.toggle('show',el.id===page));document.querySelectorAll('#menuPanel [data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===page));$('menuPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded','false');$('notificationPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded','false');}
+$('menuButton').addEventListener('click',()=>{const open=$('menuPanel').classList.toggle('open');$('notificationPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded',String(open));$('notificationButton').setAttribute('aria-expanded','false')});
+$('notificationButton').addEventListener('click',()=>{const open=$('notificationPanel').classList.toggle('open');$('menuPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded',String(open));$('menuButton').setAttribute('aria-expanded','false')});
+$('menuPanel').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)go(b.dataset.page)});
+document.addEventListener('click',e=>{if(!e.target.closest('.topbar')){$('menuPanel').classList.remove('open');$('notificationPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded','false');$('notificationButton').setAttribute('aria-expanded','false')}});
+function fmtTime(seconds){return new Date(seconds*1000).toLocaleString()}
+function renderAccounts(){
+ const list=$('accountList');
+ if(!accounts.length){list.innerHTML='<div class="empty">No Gmail account connected yet.</div>'}
+ else list.innerHTML=accounts.map(a=>{const pct=Math.min(100,Math.round(a.sent_24h/500*100));return '<div class="account"><div style="flex:1;min-width:0"><strong>'+escapeHtml(a.email)+'</strong><small>'+a.sent_24h+' / 500 successful sends in the last 24 hours · '+(a.is_primary?'Primary mailbox':'Connected mailbox')+'</small><div class="usagebar"><span style="width:'+pct+'%"></span></div></div><div class="account-actions">'+(a.id===settings.selected_account_id?'<span class="pill good">Default</span>':'<button class="btn" data-select="'+escapeHtml(a.id)+'">Set default</button>')+'<button class="btn" data-disconnect="'+escapeHtml(a.id)+'" '+(accounts.length<=1?'disabled':'')+'>Disconnect</button></div></div>'}).join('');
+ list.querySelectorAll('[data-select]').forEach(b=>b.addEventListener('click',()=>selectAccount(b.dataset.select)));
+ list.querySelectorAll('[data-disconnect]').forEach(b=>b.addEventListener('click',()=>disconnectAccount(b.dataset.disconnect)));
+ const opts=accounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.email)+(a.limit_reached?' — limit reached':'')+'</option>').join('');
+ $('sendAccount').innerHTML=opts||'<option value="">Connect a Gmail account first</option>';
+ $('defaultAccount').innerHTML=opts||'<option value="">No account connected</option>';
+ if(settings.selected_account_id){$('sendAccount').value=settings.selected_account_id;$('defaultAccount').value=settings.selected_account_id}
+}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function renderNotifications(){
+ const unread=notifications.filter(n=>!n.is_read).length;
+ $('notificationCount').hidden=!unread;$('notificationCount').textContent=unread>99?'99+':unread;$('unreadTotal').textContent=unread;
+ const markup=notifications.length?notifications.map(n=>'<div class="notification-item '+(!n.is_read?'unread':'')+'"><b>'+escapeHtml(n.title)+'</b><p>'+escapeHtml(n.message)+'</p><small>'+fmtTime(n.created_at)+(n.is_read?' · Read':' · Unread')+'</small></div>').join(''):'<div class="empty">No notifications yet. You will see an alert after every 100 successful emails per mailbox.</div>';
+ $('notificationItems').innerHTML=markup;$('fullNotificationList').innerHTML=markup;
+}
+async function loadNotifications(){try{const d=await api('/api/notifications');notifications=d.notifications||[];renderNotifications()}catch(e){if(e.status!==401)toast(e.message)}}
+async function loadLogs(){try{const d=await api('/api/logs');const rows=d.logs||[];$('logRows').innerHTML=rows.length?rows.map(l=>'<tr><td>'+escapeHtml(l.recipient)+'</td><td>'+escapeHtml(l.subject)+'</td><td>'+escapeHtml(l.from_email||'Gmail')+'</td><td><span class="pill '+(l.status==='sent'?'good':'bad')+'">'+escapeHtml(l.status)+'</span></td><td>'+fmtTime(l.created_at)+'</td></tr>').join(''):'<tr><td colspan="5" class="empty">No email activity yet.</td></tr>';$('recentActivity').innerHTML=rows.length?rows.slice(0,4).map(l=>'<div class="switchrow"><div><b>'+escapeHtml(l.recipient)+'</b><p>'+escapeHtml(l.subject)+'</p></div><span class="pill '+(l.status==='sent'?'good':'bad')+'">'+escapeHtml(l.status)+'</span></div>').join(''):'No email activity yet.'}catch(e){if(e.status!==401)toast(e.message)}}
+async function loadWorkspace(){
+ try{
+  const me=await api('/api/me');
+  if(!me.user){$('connectionStatus').textContent='NOT SIGNED IN';$('accountPrompt').hidden=false;return}
+  $('connectionStatus').textContent='SIGNED IN · '+me.user.email;
+  const [a,s]=await Promise.all([api('/api/accounts'),api('/api/settings')]);
+  accounts=a.accounts||[];settings=s.settings||settings;
+  $('accountPrompt').hidden=accounts.length>0;
+  $('accountTotal').textContent=accounts.length;
+  $('sentTotal').textContent=accounts.reduce((sum,x)=>sum+x.sent_24h,0);
+  const total=accounts.reduce((sum,x)=>sum+x.sent_24h,0);
+  $('overviewUsage').innerHTML=accounts.length?accounts.map(x=>'<div style="margin-bottom:13px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:11px"><b>'+escapeHtml(x.email)+'</b><span>'+x.sent_24h+' / 500</span></div><div class="usagebar"><span style="width:'+Math.min(100,x.sent_24h/5)+'%"></span></div></div>').join(''):'Connect Gmail to see usage.';
+  renderAccounts();
+  $('milestoneToggle').checked=!!settings.email_milestone_notifications;
+  $('limitNotice').hidden=!accounts.some(x=>x.limit_reached);
+  await Promise.all([loadNotifications(),loadLogs()]);
+ }catch(e){$('connectionStatus').textContent=e.status===401?'NOT SIGNED IN':'CONNECTION ISSUE';if(e.status!==401)toast(e.message)}
+}
+async function selectAccount(id){try{await api('/api/accounts/select',{method:'POST',body:JSON.stringify({account_id:id})});settings.selected_account_id=id;renderAccounts();toast('Default Gmail account updated.')}catch(e){toast(e.message)}}
+async function disconnectAccount(id){if(!confirm('Disconnect this Gmail account from the workspace?'))return;try{const d=await api('/api/accounts/disconnect',{method:'POST',body:JSON.stringify({account_id:id})});accounts=d.accounts||[];if(!accounts.some(a=>a.id===settings.selected_account_id))settings.selected_account_id=accounts[0]?.id||null;renderAccounts();await loadWorkspace();toast('Gmail account disconnected.')}catch(e){toast(e.message)}}
+async function saveSettings(){try{const selected=$('defaultAccount').value||null;await api('/api/settings',{method:'POST',body:JSON.stringify({selected_account_id:selected,email_milestone_notifications:$('milestoneToggle').checked})});settings.selected_account_id=selected;settings.email_milestone_notifications=$('milestoneToggle').checked?1:0;renderAccounts();toast('Settings saved.')}catch(e){toast(e.message)}}
+async function markAllRead(){try{await api('/api/notifications/read',{method:'POST',body:JSON.stringify({})});await loadNotifications();toast('Notifications marked as read.')}catch(e){toast(e.message)}}
+$('markAllRead').addEventListener('click',markAllRead);
+async function sendEmail(){
+ const to=$('to').value.trim(),subject=$('subject').value.trim(),body=$('body').value.trim(),account_id=$('sendAccount').value;
+ if(!account_id){toast('Connect and select a Gmail account first.');go('accounts');return}
+ if(!to||!subject||!body){toast('Enter recipient, subject and message.');return}
+ const button=$('sendButton');button.disabled=true;button.textContent='Sending…';
+ try{
+  const d=await api('/api/test-email',{method:'POST',body:JSON.stringify({to,subject,body,account_id})});
+  toast(d.milestone?'Milestone reached: '+d.milestone+' successful emails.': 'Email sent successfully.');
+  $('body').value='';await loadWorkspace();
+  if(d.connect_account){$('limitNotice').hidden=false;go('emails')}
+ }catch(e){
+  if(e.data?.code==='ACCOUNT_LIMIT_REACHED'){$('limitNotice').hidden=false;toast('This mailbox reached 500. Connect another Gmail account and select it manually.');go('emails')}
+  else toast(e.message);
+  await loadWorkspace();
+ }finally{button.disabled=false;button.textContent='Send email ↗'}
+}
+async function logout(){if(!confirm('Sign out of this workspace on this device?'))return;try{await api('/api/logout',{method:'POST'});location.href='/'}catch(e){toast(e.message)}}
+(async()=>{const params=new URLSearchParams(location.search);if(params.has('connected'))toast('Gmail connected successfully.');if(params.has('account_connected'))toast('Additional Gmail account connected.');if(params.has('login_required'))toast('Sign in before connecting another account.');if(params.size){history.replaceState({},'',location.pathname)}await loadWorkspace();})();
+</script>
+</body>
+</html>
