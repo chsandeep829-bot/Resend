@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#061321"><meta name="description" content="Sign in to Sendvanta by Sandeep Developments.">
+<title>Sign in · Sendvanta</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#061321;color:#eaf8ff}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 14% 10%,rgba(16,166,230,.3),transparent 38%),radial-gradient(ellipse at 88% 82%,rgba(66,87,225,.22),transparent 40%),linear-gradient(135deg,#04101d,#092a47 55%,#061321);overflow-x:hidden}
+a{color:#9deaff;text-decoration:none}a:hover{text-decoration:underline}
+.shell{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(360px,.9fr);max-width:1440px;margin:auto;padding:clamp(22px,5vw,70px);gap:clamp(30px,6vw,90px);align-items:center}
+.brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:24px;letter-spacing:-1px}.logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#d7f8ff,#39c9f7 55%,#0874b7);display:grid;place-items:center;color:#042039;box-shadow:0 0 30px #2bbcf966;font-size:23px}
+.eyebrow{color:#70dfff;text-transform:uppercase;letter-spacing:2.6px;font-size:11px;font-weight:800;margin-top:42px}
+h1{font-size:clamp(38px,5.4vw,70px);line-height:1.02;letter-spacing:-2.7px;margin:15px 0 18px;max-width:680px}
+h1 span{background:linear-gradient(90deg,#f4fdff,#78ddff 50%,#419bff);background-clip:text;color:transparent}
+.lead{font-size:16px;line-height:1.8;color:#b7d1e2;max-width:560px}
+.features{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px}.feature{border:1px solid #205b7e;background:#09243b;border-radius:30px;padding:9px 13px;font-size:11px;color:#c9efff}
+.visual{height:280px;max-width:570px;position:relative;margin-top:25px;perspective:900px}
+.orbit{position:absolute;inset:28px 55px;border:1px solid rgba(64,200,255,.5);border-radius:50%;transform:rotateX(67deg) rotateZ(-18deg);box-shadow:0 0 32px #159ee933,inset 0 0 24px #159ee922}
+.orbit:before,.orbit:after{content:"";position:absolute;inset:22px;border:1px solid rgba(102,220,255,.3);border-radius:50%}
+.orbit:after{inset:-18px 42px;border-color:rgba(117,138,255,.45)}
+.envelope{position:absolute;left:50%;top:47%;width:190px;height:132px;transform:translate(-50%,-50%) rotateY(-20deg) rotateX(12deg) rotateZ(-7deg);transform-style:preserve-3d;filter:drop-shadow(0 28px 24px rgba(0,0,0,.5));animation:float 5s ease-in-out infinite}
+.env-back{position:absolute;inset:0;border-radius:17px;background:linear-gradient(145deg,#b8f2ff,#28aee8 50%,#075b98);border:1px solid #9beaff;box-shadow:inset 0 2px 15px #fff8}
+.env-flap{position:absolute;inset:0;clip-path:polygon(0 0,100% 0,50% 65%);background:linear-gradient(140deg,#e6fbff,#47c7f5 58%,#0878bd);border-radius:16px 16px 0 0;transform:translateZ(8px)}
+.env-fold{position:absolute;inset:0;clip-path:polygon(0 100%,0 25%,50% 68%,100% 25%,100% 100%);background:linear-gradient(135deg,#0b6ba5,#0d9bd7 50%,#064a80);border-radius:0 0 16px 16px;transform:translateZ(12px)}
+.spark{position:absolute;width:7px;height:7px;background:#b9f2ff;border-radius:50%;box-shadow:0 0 16px 5px #31c9ff;animation:blink 2.2s infinite alternate}
+.s1{left:15%;top:35%}.s2{right:13%;top:18%;animation-delay:.6s}.s3{right:25%;bottom:20%;animation-delay:1.2s}
+.card{width:min(100%,460px);justify-self:center;padding:clamp(25px,4vw,42px);border:1px solid rgba(94,207,255,.38);border-radius:26px;background:linear-gradient(145deg,rgba(10,40,64,.93),rgba(4,18,31,.96));box-shadow:0 30px 90px rgba(0,0,0,.45),inset 0 1px rgba(255,255,255,.07);backdrop-filter:blur(18px)}
+.card h2{font-size:27px;letter-spacing:-.8px;margin:0 0 8px}.muted{color:#9bb9cc;font-size:13px;line-height:1.65;margin:0 0 25px}
+.security{padding:15px;border:1px solid #1b5575;background:rgba(2,18,31,.65);border-radius:14px;min-height:85px;display:flex;align-items:center;justify-content:center}
+#turnstile-widget{min-height:65px;display:flex;justify-content:center;align-items:center;width:100%}
+.status{font-size:12px;color:#9bc7dc;min-height:36px;line-height:1.5;margin:14px 0 5px}.status.error{color:#ff9cab}.status.ok{color:#8bf0c1}
+.google{width:100%;min-height:54px;display:flex;align-items:center;justify-content:center;gap:13px;border:1px solid #5ccfff;border-radius:13px;background:linear-gradient(120deg,#e8faff,#a7eaff 55%,#50c9f5);color:#05233b;font-size:14px;font-weight:850;cursor:pointer;box-shadow:0 8px 28px rgba(15,162,218,.2);transition:transform .2s,box-shadow .2s}
+.google:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 14px 32px rgba(15,162,218,.35)}.google:disabled{opacity:.48;cursor:not-allowed}.google svg{width:20px;height:20px}
+.sound{margin-top:17px;width:100%;border:0;background:transparent;color:#9bc7dc;font-size:11px;cursor:pointer;padding:8px}
+.legal{border-top:1px solid #19445f;margin-top:24px;padding-top:17px;display:flex;gap:16px;justify-content:center;flex-wrap:wrap;font-size:11px;color:#a6c7d9}
+.legal a{color:#9deaff}.support{text-align:center;color:#7396aa;font-size:11px;margin-top:18px}
+@keyframes float{0%,100%{transform:translate(-50%,-50%) rotateY(-20deg) rotateX(12deg) rotateZ(-7deg) translateY(0)}50%{transform:translate(-50%,-55%) rotateY(-14deg) rotateX(16deg) rotateZ(-3deg) translateY(-9px)}}
+@keyframes blink{from{opacity:.4;transform:scale(.7)}to{opacity:1;transform:scale(1.25)}}
+@media(max-width:900px){.shell{grid-template-columns:1fr;padding:26px 18px 40px;gap:24px}.intro{text-align:center}.brand{justify-content:center}.eyebrow{margin-top:28px}h1,.lead{margin-left:auto;margin-right:auto}.features{justify-content:center}.visual{height:190px;margin:0 auto;width:100%}.envelope{transform:translate(-50%,-50%) scale(.78) rotateY(-20deg) rotateX(12deg) rotateZ(-7deg)}.card{grid-row:1;width:min(100%,480px)}.intro{grid-row:2}}
+@media(max-width:480px){.shell{padding:16px 12px 30px}.card{padding:24px 18px;border-radius:20px}h1{font-size:42px}.lead{font-size:14px}.visual{height:150px}.eyebrow{margin-top:24px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<main class="shell">
+<section class="intro">
+  <div class="brand"><div class="logo">S</div><span>Sendvanta</span></div>
+  <div class="eyebrow">By Sandeep Developments</div>
+  <h1>Send smarter.<br><span>Move faster.</span></h1>
+  <p class="lead">A focused workspace for your connected Gmail accounts, email activity and sending workflow. Secure access, clear insights and a beautifully simple experience.</p>
+  <div class="features"><span class="feature">✦ Gmail-connected sending</span><span class="feature">✦ Multi-mailbox workspace</span><span class="feature">✦ Live activity insights</span></div>
+  <div class="visual" aria-hidden="true"><div class="orbit"></div><div class="envelope"><div class="env-back"></div><div class="env-flap"></div><div class="env-fold"></div></div><i class="spark s1"></i><i class="spark s2"></i><i class="spark s3"></i></div>
+</section>
+<section class="card" aria-labelledby="login-title">
+  <h2 id="login-title">Welcome back</h2>
+  <p class="muted">Verify you're human, then continue securely with your Google account.</p>
+  <div class="security"><div id="turnstile-widget" data-sitekey="__TURNSTILE_SITE_KEY__" aria-label="Cloudflare I'm not a robot verification"></div></div>
+  <p id="status" class="status" role="status" aria-live="polite">Loading Cloudflare security verification…</p>
+  <button id="google-login" class="google" type="button" disabled>
+    <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"/></svg>
+    Continue with Google
+  </button>
+  <button id="sound-toggle" class="sound" type="button" aria-pressed="false">♪ Sound effects: Off</button>
+  <div class="legal"><a href="/terms">Terms of Service</a><a href="/privacy">Privacy Policy</a></div>
+  <p class="support">Need help? <a href="mailto:sandeepf659@gmail.com">Contact support</a></p>
+</section>
+</main>
+<script>
+const statusEl=document.getElementById('status'),loginButton=document.getElementById('google-login'),widget=document.getElementById('turnstile-widget');
+let turnstileToken='',widgetId=null,soundOn=false;
+function setStatus(message,type=''){statusEl.textContent=message;statusEl.className='status '+type}
+function playChime(){if(!soundOn)return;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=new C(),osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(660,ctx.currentTime);osc.frequency.exponentialRampToValueAtTime(990,ctx.currentTime+.11);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.055,ctx.currentTime+.015);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.22);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.23);osc.onended=()=>ctx.close()}catch{}}
+document.getElementById('sound-toggle').addEventListener('click',e=>{soundOn=!soundOn;e.currentTarget.setAttribute('aria-pressed',String(soundOn));e.currentTarget.textContent='♪ Sound effects: '+(soundOn?'On':'Off');playChime()});
+async function verifyAndContinue(){if(!turnstileToken){setStatus("Please complete Cloudflare's I'm not a robot check.",'error');return}loginButton.disabled=true;loginButton.textContent='Verifying securely…';setStatus('Checking your verification with Cloudflare…');playChime();try{const r=await fetch('/api/turnstile/verify',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({token:turnstileToken})});const d=await r.json();if(!r.ok||d.ok!==true)throw new Error(d.error||'Verification failed.');setStatus('Verified. Redirecting to Google sign-in…','ok');location.assign('/auth/google')}catch(e){setStatus(e.message,'error');turnstileToken='';if(window.turnstile&&widgetId!==null)window.turnstile.reset(widgetId);loginButton.disabled=true;loginButton.textContent='Continue with Google'}}
+loginButton.addEventListener('click',verifyAndContinue);
+async function initSecurity(){try{const r=await fetch('/api/public-config',{credentials:'same-origin'}),d=await r.json();if(!r.ok||!d.turnstile_configured||!d.turnstile_site_key){setStatus('Cloudflare Turnstile is not configured yet. The site owner must finish setup before sign-in is enabled.','error');return}if(!window.turnstile){setStatus('Loading Cloudflare verification…');const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.defer=true;script.onload=renderWidget;script.onerror=()=>setStatus('Cloudflare verification could not load. Check your connection and retry.','error');document.head.appendChild(script)}else renderWidget(d.turnstile_site_key)}catch{setStatus('Could not load sign-in security settings. Please refresh.','error')}}
+async function renderWidget(siteKey){if(!siteKey){try{const d=await (await fetch('/api/public-config')).json();siteKey=d.turnstile_site_key}catch{}}if(!siteKey||!window.turnstile)return;widgetId=window.turnstile.render('#turnstile-widget',{sitekey:siteKey,action:'login',theme:'dark',appearance:'always',callback(token){turnstileToken=token;loginButton.disabled=false;setStatus("You're verified. Continue with Google to sign in.",'ok')},'expired-callback'(){turnstileToken='';loginButton.disabled=true;setStatus('Verification expired. Please check again.','error')},'error-callback'(){turnstileToken='';loginButton.disabled=true;setStatus('Cloudflare verification error. Please retry.','error')}})}
+const params=new URLSearchParams(location.search);if(params.has('verify'))setStatus("Please complete the I'm not a robot check before signing in.",'error');if(params.has('login_required'))setStatus('Sign in first, then connect another mailbox.');initSecurity();
+</script>
+</body>
+</html>
