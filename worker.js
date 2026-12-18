@@ -97,21 +97,21 @@ function renderSystemEmailTemplate(source, variables, html = false) {
   });
 }
 async function sendSystemEmail(templateKey, email, variables, env) {
-  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) throw new Error("Administrator email provider is not configured.");
-  const template = await env.DB.prepare("SELECT subject,html_body,text_body FROM system_email_templates WHERE template_key=?").bind(templateKey).first();
-  if (!template) throw new Error("Transactional email template is missing: " + templateKey);
-  const response = await fetch("https://api.resend.com/emails", {
+  if (!env.SENDVANTA_API_KEY) throw new Error("Sendvanta API key is not configured.");
+  const response = await fetch(new URL("/v1/emails", env.APP_BASE_URL || "https://sendvanta.s-d.us.ci"), {
     method: "POST",
-    headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+    headers: {
+      Authorization: "Bearer " + env.SENDVANTA_API_KEY,
+      "Content-Type": "application/json"
+    },
     body: JSON.stringify({
-      from: env.RESEND_FROM_EMAIL, to: [email],
-      subject: renderSystemEmailTemplate(template.subject, variables),
-      text: renderSystemEmailTemplate(template.text_body, variables),
-      html: renderSystemEmailTemplate(template.html_body, variables, true)
+      to: email,
+      template_key: templateKey,
+      variables
     })
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.message || "Transactional email could not be sent.");
+  if (!response.ok) throw new Error(result.error || "Sendvanta could not deliver the transactional email.");
   return result;
 }
 async function notifySystemEmail(templateKey, email, variables, env) {
@@ -291,7 +291,7 @@ async function handle(request, env) {
   const redirectUri = url.origin + "/auth/google/callback";
   const now = Math.floor(Date.now() / 1000);
 
-  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET), account_verification_email_configured: Boolean(env.RESEND_API_KEY && env.RESEND_FROM_EMAIL), password_reset_email_configured: Boolean(env.RESEND_API_KEY && env.RESEND_FROM_EMAIL) });
+  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET), account_verification_email_configured: Boolean(env.SENDVANTA_API_KEY), password_reset_email_configured: Boolean(env.RESEND_API_KEY && env.RESEND_FROM_EMAIL) });
 
   if (url.pathname === "/api/public-config" && request.method === "GET") {
     return json({ app_name: "Sendvanta", publisher: "Sandeep Developments", turnstile_site_key: env.TURNSTILE_SITE_KEY || "", turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET) });
@@ -331,7 +331,7 @@ async function handle(request, env) {
 
   if (url.pathname === "/api/auth/register" && request.method === "POST") {
     if (!env.DB || !env.SESSION_SECRET || !await validTurnstileProof(request, env)) return json({ error: "Complete the security check and try again." }, 403);
-    if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) return json({ error: "Account verification email is not configured yet. Please contact support." }, 503);
+    if (!env.SENDVANTA_API_KEY) return json({ error: "Sendvanta email delivery is not configured yet. Please contact support." }, 503);
     let body; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
     const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
