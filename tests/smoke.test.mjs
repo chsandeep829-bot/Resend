@@ -151,7 +151,7 @@ test("product and authentication migrations are additive and run before Worker d
   assert.match(templatesMigration, /new_login/);
   assert.match(templatesMigration, /api_key_created/);
   assert.match(templatesMigration, /usage_milestone/);
-  assert.match(workflow, /0006_system_email_templates\\.sql/);
+  assert.match(workflow, /0006_system_email_templates\.sql/);
   assert.ok(workflow.includes("https://sendvanta.s-d.us.ci/api/health"));
   assert.match(workflow, /0004_email_password_auth\.sql/);
   assert.match(workflow, /0005_email_verification\.sql/);
