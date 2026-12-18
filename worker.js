@@ -90,7 +90,7 @@ async function consumeAuthLimit(env, key, limit, windowSeconds) {
   return true;
 }
 function renderSystemEmailTemplate(source, variables, html = false) {
-  return String(source || "").replace(/{{\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*}}/g, (match, key) => {
+  return String(source || "").replace(/{{\s*([A-Za-z_][A-Za-z0-9_]*)\s*}}/g, (match, key) => {
     if (!Object.prototype.hasOwnProperty.call(variables, key)) throw new Error("Missing transactional email variable: " + key);
     const value = String(variables[key] ?? "");
     return html ? escapeTemplateHtml(value) : value;
