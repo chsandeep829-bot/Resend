@@ -162,7 +162,8 @@ test("email/password auth uses verified email, secure password hashes and reset 
   assert.match(worker, /"reset-email:" \+ await sha256\(email\), 5, 300/);
   assert.match(worker, /email_verifications/);
   assert.match(worker, /auth_rate_limits/);
-  assert.match(worker, /RESEND_API_KEY/);
+  assert.match(worker, /SENDVANTA_API_KEY/);
+  assert.doesNotMatch(worker, /RESEND_API_KEY|api\\.resend\\.com/);
   assert.match(worker, /sendSystemEmail\("password_reset"/);
   assert.match(worker, /account_verification_email_configured/);
   assert.match(worker, /password_reset_email_configured/);
