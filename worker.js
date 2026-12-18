@@ -1,5 +1,6 @@
 const COOKIE = "__Host-resend_session";
 const STATE_COOKIE = "__Host-resend_oauth";
+const TURNSTILE_COOKIE = "__Host-sendvanta_turnstile";
 const SESSION_TTL = 60 * 60 * 24 * 14;
 const ACCOUNT_DAILY_CAP = 500;
 const MILESTONE_STEP = 100;
@@ -148,20 +149,76 @@ async function handle(request, env) {
   const redirectUri = url.origin + "/auth/google/callback";
   const now = Math.floor(Date.now() / 1000);
 
-  if (url.pathname === "/api/health") return json({ status: "ok", service: "resend", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB) });
+  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET) });
+
+  if (url.pathname === "/api/public-config" && request.method === "GET") {
+    return json({ app_name: "Sendvanta", publisher: "Sandeep Developments", turnstile_site_key: env.TURNSTILE_SITE_KEY || "", turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET) });
+  }
+
+  if (url.pathname === "/api/turnstile/verify" && request.method === "POST") {
+    if (!env.TURNSTILE_SECRET || !env.TURNSTILE_SITE_KEY) return json({ error: "Cloudflare Turnstile is not configured yet. Please try again later." }, 503);
+    const origin = request.headers.get("Origin");
+    if (origin && origin !== url.origin) return json({ error: "Request origin is not allowed." }, 403);
+    let body;
+    try { body = await request.json(); } catch { return json({ error: "Invalid verification request." }, 400); }
+    const token = String(body.token || "");
+    if (!token || token.length > 2048) return json({ error: "Complete the I'm not a robot check first." }, 400);
+    const verifyBody = new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token });
+    const remoteIp = request.headers.get("CF-Connecting-IP");
+    if (remoteIp) verifyBody.set("remoteip", remoteIp);
+    let verification;
+    try {
+      const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: verifyBody
+      });
+      verification = await response.json();
+      if (!response.ok) throw new Error("Turnstile verification service unavailable.");
+    } catch {
+      return json({ error: "Could not verify the security check. Please try again." }, 502);
+    }
+    if (verification.success !== true || verification.action !== "login" || verification.hostname !== url.hostname) {
+      return json({ error: "Robot verification failed. Please complete the check again." }, 403);
+    }
+    const expires = Math.floor(Date.now() / 1000) + 300;
+    const proof = String(expires);
+    const signature = await hmac("turnstile." + proof, env.SESSION_SECRET);
+    return json({ ok: true }, 200, { "Set-Cookie": setCookie(TURNSTILE_COOKIE, proof + "." + signature, 300) });
+  }
+
+  if (url.pathname === "/login") {
+    if (await sessionUser(request, env)) return new Response(null, { status: 302, headers: { Location: "/" } });
+    const asset = await env.ASSETS.fetch(new Request(new URL("/login.html", url)));
+    const html = (await asset.text()).replaceAll("__TURNSTILE_SITE_KEY__", env.TURNSTILE_SITE_KEY || "");
+    return new Response(html, { status: asset.status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  }
+  if (url.pathname === "/terms") return env.ASSETS.fetch(new Request(new URL("/terms.html", url)));
+  if (url.pathname === "/privacy") return env.ASSETS.fetch(new Request(new URL("/privacy.html", url)));
 
   if (url.pathname === "/auth/google") {
     if (!configReady(env)) return json({ error: "Google OAuth is not configured. Add the four Worker secrets and D1 binding." }, 503);
     const mode = url.searchParams.get("mode") === "connect" ? "connect" : "login";
     const currentUser = mode === "connect" ? await sessionUser(request, env) : null;
-    if (mode === "connect" && !currentUser) return new Response(null, { status: 302, headers: { Location: "/?login_required=1" } });
+    if (mode === "connect" && !currentUser) return new Response(null, { status: 302, headers: { Location: "/login?login_required=1" } });
+    if (mode === "login") {
+      const proofCookie = cookieValue(request, TURNSTILE_COOKIE);
+      const [expiresText, proofSignature] = (proofCookie || "").split(".");
+      const expires = Number(expiresText);
+      const validProof = Number.isSafeInteger(expires) && expires >= Math.floor(Date.now() / 1000) && expires <= Math.floor(Date.now() / 1000) + 300
+        && proofSignature && await constantTimeEqual(proofSignature, await hmac("turnstile." + expiresText, env.SESSION_SECRET));
+      if (!validProof) return new Response(null, { status: 302, headers: { Location: "/login?verify=1", "Set-Cookie": clearCookie(TURNSTILE_COOKIE), "Cache-Control": "no-store" } });
+    }
     const state = b64url(crypto.getRandomValues(new Uint8Array(24)));
     const targetUserId = currentUser?.id || "-";
     const signed = [state, mode, targetUserId].join(".");
     const signature = await hmac(signed, env.SESSION_SECRET);
     const auth = new URL(GOOGLE_AUTH);
     auth.search = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri, response_type: "code", scope: "openid email profile https://www.googleapis.com/auth/gmail.send", access_type: "offline", prompt: "consent select_account", include_granted_scopes: "true", state }).toString();
-    return new Response(null, { status: 302, headers: { Location: auth.toString(), "Set-Cookie": setCookie(STATE_COOKIE, signed + "." + signature, 600), "Cache-Control": "no-store" } });
+    const headers = new Headers({ Location: auth.toString(), "Cache-Control": "no-store" });
+    headers.append("Set-Cookie", setCookie(STATE_COOKIE, signed + "." + signature, 600));
+    if (mode === "login") headers.append("Set-Cookie", clearCookie(TURNSTILE_COOKIE));
+    return new Response(null, { status: 302, headers });
   }
 
   if (url.pathname === "/auth/google/callback") {
@@ -359,6 +416,7 @@ async function handle(request, env) {
   }
 
   if (url.pathname.startsWith("/api/")) return json({ error: "API endpoint not found." }, 404);
+  if (url.pathname === "/" && !(await sessionUser(request, env))) return new Response(null, { status: 302, headers: { Location: "/login", "Cache-Control": "no-store" } });
   return env.ASSETS.fetch(request);
 }
 export default { async fetch(request, env) {
