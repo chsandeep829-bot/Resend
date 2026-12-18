@@ -123,7 +123,7 @@ async function handle(request, env) {
       const token = await exchangeCode(url.searchParams.get("code"), env, redirectUri);
       const infoRes = await fetch(GOOGLE_USERINFO, { headers: { Authorization: "Bearer " + token.access_token } });
       const info = await infoRes.json();
-      if (!infoRes.ok || !info.sub || !info.email) throw new Error("Google did not return a verified email identity.");
+      if (!infoRes.ok || !info.sub || !info.email || info.email_verified !== true) throw new Error("Google did not return a verified email identity.");
       const now = Math.floor(Date.now() / 1000);
       const existing = await env.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(info.sub).first();
       const userId = existing?.id || crypto.randomUUID();
@@ -133,7 +133,7 @@ async function handle(request, env) {
       if (!refreshToken) throw new Error("Google did not provide offline access. Remove this app from Google Account permissions and reconnect.");
       await env.DB.prepare("INSERT INTO oauth_tokens(user_id,encrypted_access_token,encrypted_refresh_token,access_expires_at,scope,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_access_token=excluded.encrypted_access_token,encrypted_refresh_token=excluded.encrypted_refresh_token,access_expires_at=excluded.access_expires_at,scope=excluded.scope,updated_at=excluded.updated_at").bind(userId, await encrypt(token.access_token, env), refreshToken, now + (token.expires_in || 3600), token.scope || "", now).run();
       const session = await saveSession(userId, env);
-      return new Response(null, { status: 302, headers: { Location: "/?connected=1", "Set-Cookie": [setCookie(COOKIE, session, SESSION_TTL), clearCookie(STATE_COOKIE)], "Cache-Control": "no-store" } });
+      const headers = new Headers({ Location: "/?connected=1", "Cache-Control": "no-store" });\n      headers.append("Set-Cookie", setCookie(COOKIE, session, SESSION_TTL));\n      headers.append("Set-Cookie", clearCookie(STATE_COOKIE));\n      return new Response(null, { status: 302, headers });
     } catch (e) {
       return new Response("Google connection failed: " + e.message, { status: 400, headers: { "Set-Cookie": clearCookie(STATE_COOKIE), "Cache-Control": "no-store" } });
     }
