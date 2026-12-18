@@ -665,6 +665,7 @@ async function handle(request, env) {
   if (url.pathname === "/api/send-template" && request.method === "POST") {
     const user = await sessionUser(request, env); if (!user) return json({error:"Sign in required."},401);
     let body; try { body = await request.json(); } catch { return json({error:"Invalid JSON body."},400); }
+    if (Object.prototype.hasOwnProperty.call(body,"from") || Object.prototype.hasOwnProperty.call(body,"from_email")) return json({error:"Custom From is not supported. Email is sent from the selected Gmail mailbox."},400);
     const to = String(body.to||"").trim();
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || /[\r\n]/.test(to)) return json({error:"Enter a valid recipient email."},400);
     let template; try { template = await getTemplateForUser(env,user,body); } catch(e) { return json({error:e.message},404); }
@@ -686,6 +687,7 @@ async function handle(request, env) {
   if (url.pathname === "/v1/emails" && request.method === "POST") {
     const user=await apiKeyUser(request,env);if(!user)return json({error:"A valid Sendvanta Bearer API key is required."},401);
     let body;try{body=await request.json()}catch{return json({error:"Invalid JSON body."},400)}
+    if(Object.prototype.hasOwnProperty.call(body,"from")||Object.prototype.hasOwnProperty.call(body,"from_email"))return json({error:"Custom From is not supported. Email is sent from the selected Gmail mailbox."},400);
     const to=String(body.to||"").trim();
     if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)||/[\r\n]/.test(to))return json({error:"Provide a valid recipient email."},400);
     let template=null;
@@ -723,6 +725,7 @@ async function handle(request, env) {
     if (!user) return json({ error: "Connect Gmail before sending." }, 401);
     let body;
     try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
+    if (Object.prototype.hasOwnProperty.call(body,"from") || Object.prototype.hasOwnProperty.call(body,"from_email")) return json({error:"Custom From is not supported. Email is sent from the selected Gmail mailbox."},400);
     const to = String(body.to || "").trim();
     const subject = String(body.subject || "").trim();
     const message = String(body.body || "").trim();
