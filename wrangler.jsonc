@@ -16,6 +16,7 @@
       "database_id": "371f7864-6bdd-4f9e-aa41-e6cd99126e6b"
     }
   ],
+  "vars": { "APP_BASE_URL": "https://resend.s-d.us.ci" },
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
