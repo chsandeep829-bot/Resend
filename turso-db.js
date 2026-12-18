@@ -7,7 +7,7 @@ const TABLES = [
   "password_reset_tokens", "notifications", "workspace_settings", "contacts"
 ];
 
-function namespaceSql(sql) {
+export function namespaceSql(sql) {
   let output = sql;
   for (const table of TABLES) {
     const escaped = table.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
