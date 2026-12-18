@@ -100,7 +100,8 @@ async function accountRows(user, env) {
   const accounts = rows.results || [];
   const legacy = await env.DB.prepare("SELECT u.id,u.email,u.name,u.picture,u.created_at FROM oauth_tokens t JOIN users u ON u.id=t.user_id WHERE t.user_id=?").bind(user.id).first();
   if (legacy && !accounts.some(a => a.email.toLowerCase() === legacy.email.toLowerCase())) {
-    accounts.unshift({ id: user.id, email: legacy.email, name: legacy.name, picture: legacy.picture, is_primary: accounts.length ? 0 : 1, created_at: legacy.created_at, legacy: true });
+    accounts.push({ id: user.id, email: legacy.email, name: legacy.name, picture: legacy.picture, is_primary: accounts.length ? 0 : 1, created_at: legacy.created_at, legacy: true });
+    accounts.sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
   }
   const now = Math.floor(Date.now() / 1000);
   const usage = await env.DB.prepare("SELECT account_id,COUNT(*) AS sent FROM email_logs WHERE user_id=? AND status='sent' AND created_at>? GROUP BY account_id").bind(user.id, now - 86400).all();
@@ -196,7 +197,8 @@ async function handle(request, env) {
       const legacy = mode === "login" ? await env.DB.prepare("SELECT encrypted_refresh_token FROM oauth_tokens WHERE user_id=?").bind(userId).first() : null;
       const refreshToken = token.refresh_token ? await encrypt(token.refresh_token, env) : (existingAccount?.encrypted_refresh_token || legacy?.encrypted_refresh_token);
       if (!refreshToken) throw new Error("Google did not provide offline access. Remove this app from Google Account permissions and reconnect.");
-      const accountId = existingAccount?.id || (mode === "login" ? userId : crypto.randomUUID());
+      const ownerIdentity = await env.DB.prepare("SELECT google_sub FROM users WHERE id=?").bind(userId).first();
+      const accountId = existingAccount?.id || (mode === "login" || ownerIdentity?.google_sub === info.sub ? userId : crypto.randomUUID());
       const accountCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM gmail_accounts WHERE user_id=?").bind(userId).first();
       const isPrimary = existingAccount ? undefined : ((accountCount?.n || 0) === 0 ? 1 : 0);
       if (existingAccount) {
@@ -255,7 +257,7 @@ async function handle(request, env) {
     if (!accounts.some(a => a.id === accountId)) return json({ error: "Account not found." }, 404);
     if (accounts.length <= 1) return json({ error: "Connect another Gmail account before disconnecting your only sending account." }, 409);
     if (accountId === user.id) await env.DB.prepare("DELETE FROM oauth_tokens WHERE user_id=?").bind(user.id).run();
-    else await env.DB.prepare("DELETE FROM gmail_accounts WHERE id=? AND user_id=?").bind(accountId, user.id).run();
+    await env.DB.prepare("DELETE FROM gmail_accounts WHERE id=? AND user_id=?").bind(accountId, user.id).run();
     const remaining = await accountRows(user, env);
     const settings = await env.DB.prepare("SELECT selected_account_id FROM workspace_settings WHERE user_id=?").bind(user.id).first();
     if (settings?.selected_account_id === accountId) {
