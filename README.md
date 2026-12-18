@@ -55,6 +55,10 @@ When a system or personal template is selected in Compose Email, Sendvanta autom
 
 Each signed-in user can create, edit, list and delete their own plain-text templates. A user cannot read or send another user's private templates.
 
+## Full API documentation
+
+See [API.md](API.md) for complete setup, authentication, endpoint details, request examples, template variables, responses, errors, and usage limits. The signed-in dashboard's **API keys** page also includes the documentation with a **Copy full documentation** button.
+
 ## Email API
 
 Create an API key in the signed-in workspace. The raw key is displayed only once; Sendvanta stores only its SHA-256 hash. Keys are scoped to their owner.
