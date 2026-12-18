@@ -41,7 +41,7 @@ test("mailbox limit and milestone API are present", () => {
 test("dashboard and login use an embedded Sendvanta logo and dashboard has a working header sign-out action", () => {
   assert.ok(html.includes('src="data:image/jpeg;base64,'));
   assert.ok(login.includes('src="data:image/jpeg;base64,'));
-  assert.ok(html.includes('id="logoutButton"') && html.includes('aria-label="Sign out"'));
+  assert.ok(html.includes('id="logoutButton"') && html.includes('aria-label="Sign out"') && html.includes('<span>Logout</span>'));
   assert.ok(html.includes("$('logoutButton')?.addEventListener('click',logout)"));
   assert.ok(html.includes("async function logout()") && html.includes("api('/api/logout'"));
 });
