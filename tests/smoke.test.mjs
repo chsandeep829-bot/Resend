@@ -67,7 +67,7 @@ test("API documentation explains configuration, auth, templates, errors and prov
   assert.match(apiDocs, /SENDVANTA_API_KEY/);
   assert.match(apiDocs, /reset_url/);
   assert.match(apiDocs, /password_reset/);
-  assert.match(apiDocs, /RESEND_API_KEY/);
+  assert.match(apiDocs, /SENDVANTA_API_KEY/);
   assert.match(html, /Configure password reset emails for your application/);
   assert.match(html, /New repository secret/);
   assert.match(html, /process\.env\.SENDVANTA_API_KEY/);
@@ -160,7 +160,9 @@ test("email/password auth uses verified email, secure password hashes and reset 
   assert.match(worker, /password_reset_tokens/);
   assert.match(worker, /email_verifications/);
   assert.match(worker, /auth_rate_limits/);
-  assert.match(worker, /RESEND_API_KEY/);
+  assert.match(worker, /SENDVANTA_API_KEY/);
+  assert.match(worker, /template_key: "password_reset"/);
+  assert.match(worker, /\/v1\/emails/);
   assert.match(worker, /\/api\/system-templates/);
   assert.match(worker, /\/api\/send-template/);
   assert.match(worker, /template_key/);
@@ -197,6 +199,6 @@ test("product and authentication migrations are additive and run before Worker d
     assert.ok(workflow.includes(migrationName), "deployment workflow does not apply " + migrationName);
   }
   assert.ok(workflow.includes("https://sendvanta.s-d.us.ci/api/health"));
-  assert.ok(workflow.includes("RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}"));
-  assert.ok(workflow.includes("RESEND_FROM_EMAIL: ${{ vars.RESEND_FROM_EMAIL }}"));
+  assert.ok(workflow.includes("SENDVANTA_API_KEY: ${{ secrets.SENDVANTA_API_KEY }}"));
+  assert.ok(workflow.includes("upload_secret SENDVANTA_API_KEY"));
 });
