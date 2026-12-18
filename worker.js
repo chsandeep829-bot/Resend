@@ -133,7 +133,10 @@ async function handle(request, env) {
       if (!refreshToken) throw new Error("Google did not provide offline access. Remove this app from Google Account permissions and reconnect.");
       await env.DB.prepare("INSERT INTO oauth_tokens(user_id,encrypted_access_token,encrypted_refresh_token,access_expires_at,scope,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_access_token=excluded.encrypted_access_token,encrypted_refresh_token=excluded.encrypted_refresh_token,access_expires_at=excluded.access_expires_at,scope=excluded.scope,updated_at=excluded.updated_at").bind(userId, await encrypt(token.access_token, env), refreshToken, now + (token.expires_in || 3600), token.scope || "", now).run();
       const session = await saveSession(userId, env);
-      const headers = new Headers({ Location: "/?connected=1", "Cache-Control": "no-store" });\n      headers.append("Set-Cookie", setCookie(COOKIE, session, SESSION_TTL));\n      headers.append("Set-Cookie", clearCookie(STATE_COOKIE));\n      return new Response(null, { status: 302, headers });
+      const headers = new Headers({ Location: "/?connected=1", "Cache-Control": "no-store" });
+      headers.append("Set-Cookie", setCookie(COOKIE, session, SESSION_TTL));
+      headers.append("Set-Cookie", clearCookie(STATE_COOKIE));
+      return new Response(null, { status: 302, headers });
     } catch (e) {
       return new Response("Google connection failed: " + e.message, { status: 400, headers: { "Set-Cookie": clearCookie(STATE_COOKIE), "Cache-Control": "no-store" } });
     }
