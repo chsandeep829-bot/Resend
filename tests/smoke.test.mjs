@@ -87,7 +87,7 @@ test("login page remains directly accessible even with an existing session", () 
   const route = worker.slice(worker.indexOf('if (url.pathname === "/login")'), worker.indexOf('if (url.pathname === "/terms")'));
   assert.match(route, /\/login\.html/);
   assert.doesNotMatch(route, /sessionUser\(request, env\).*Location: "\/"/s);
-  assert.match(worker, /url\.pathname === "\/" && !\(await sessionUser\(request, env\)\)/);
+  assert.match(worker, /url\.pathname === "\/" \|\| url\.pathname === "\/index\.html"/);
 });
 
 
