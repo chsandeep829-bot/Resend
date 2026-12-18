@@ -170,7 +170,7 @@ body:after{content:"";position:fixed;width:520px;height:520px;right:-210px;top:1
   #apiDocumentation pre{font-size:11px;padding:12px}
 }
 
-</style>
+\n.tap-bubble{position:fixed;z-index:99999;width:12px;height:12px;border:2px solid rgba(126,224,255,.9);border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);animation:tapBubble .55s ease-out forwards;box-shadow:0 0 14px rgba(72,199,255,.55)}@keyframes tapBubble{0%{opacity:.95;transform:translate(-50%,-50%) scale(.35)}100%{opacity:0;transform:translate(-50%,-50%) scale(5.5)}}@media(prefers-reduced-motion:reduce){.tap-bubble{display:none}}\n</style>
 </head>
 <body>
 <div class="app">
@@ -556,7 +556,7 @@ let accounts=[],notifications=[],settings={selected_account_id:null,email_milest
 function toast(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),4500)}
 async function api(path,options={}){const response=await fetch(path,{credentials:'same-origin',...options,headers:{...(options.headers||{}),...(options.body?{'content-type':'application/json'}:{})}});let data={};try{data=await response.json()}catch{}if(!response.ok){const error=new Error(data.error||'Request failed.');error.status=response.status;error.data=data;throw error}return data}
 
-let soundEnabled=false;
+let soundEnabled=true;
 function playInterfaceSound(kind="tap"){
  if(!soundEnabled)return;
  try{
@@ -569,9 +569,9 @@ function playInterfaceSound(kind="tap"){
  }catch{}
 }
 const soundButton=$("soundButton");
-try{soundEnabled=localStorage.getItem("sendvanta_sound")==="on"}catch{}
+try{soundEnabled=localStorage.getItem("sendvanta_sound")!=="off"}catch{}
 if(soundButton){soundButton.setAttribute("aria-pressed",String(soundEnabled));soundButton.textContent=soundEnabled?"♫ SOUND ON":"♪ SOUND OFF";soundButton.addEventListener("click",()=>{soundEnabled=!soundEnabled;try{localStorage.setItem("sendvanta_sound",soundEnabled?"on":"off")}catch{}soundButton.setAttribute("aria-pressed",String(soundEnabled));soundButton.textContent=soundEnabled?"♫ SOUND ON":"♪ SOUND OFF";playInterfaceSound("success")})}
-document.addEventListener("click",event=>{const control=event.target.closest("button,a");if(control&&!control.disabled&&control.id!=="soundButton")playInterfaceSound("tap")});
+document.addEventListener("pointerdown",event=>{const control=event.target.closest("button,a,input,select,textarea,label,[role=button],[data-page]");if(!control||control.disabled)return;const bubble=document.createElement("span");bubble.className="tap-bubble";bubble.style.left=event.clientX+"px";bubble.style.top=event.clientY+"px";document.body.appendChild(bubble);bubble.addEventListener("animationend",()=>bubble.remove(),{once:true});if(control.id!=="soundButton")playInterfaceSound("tap")},{passive:true});
 
 function go(page){document.querySelectorAll('.page').forEach(el=>el.classList.toggle('show',el.id===page));document.querySelectorAll('#menuPanel [data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===page));$('menuPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded','false');$('notificationPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded','false');}
 $('menuButton').addEventListener('click',()=>{const open=$('menuPanel').classList.toggle('open');$('notificationPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded',String(open));$('notificationButton').setAttribute('aria-expanded','false')});
