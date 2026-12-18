@@ -116,7 +116,7 @@ async function verifyHuman(){
 function setBusy(busy){authButtons.forEach(b=>b.disabled=busy||!turnstileToken)}
 async function submitAuth(path,payload,button){
  setBusy(true);button.textContent='Please wait…';setStatus('Verifying securely…');
- try{await verifyHuman();const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed.');if(path.endsWith('/forgot-password')){setStatus(d.message||'If your account exists, a reset link has been sent.','ok');document.getElementById('password').value='';return}setStatus('Signed in. Opening your workspace…','ok');location.assign('/')}
+ try{await verifyHuman();const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed.');if(path.endsWith('/forgot-password')||path.endsWith('/register')){setStatus(d.message||'Check your inbox for the next step.','ok');document.getElementById('password').value='';return}setStatus('Signed in. Opening your workspace…','ok');location.assign('/')}
  catch(e){setStatus(e.message,'error')}
  finally{button.textContent=path.endsWith('/register')?'Create account':path.endsWith('/forgot-password')?'Forgot password?': 'Sign in';setBusy(false)}
 }
