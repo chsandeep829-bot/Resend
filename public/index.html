@@ -307,6 +307,126 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
  <div class="two-col"><article class="card"><h2 class="section-title">Create API key</h2><div class="field"><label for="apiKeyName">KEY NAME</label><input id="apiKeyName" maxlength="80" placeholder="Production integration"></div><button class="btn dark" onclick="createApiKey()">＋ Create key</button><div id="newApiKey" class="notice section" hidden><b>Copy this key now</b><p id="newApiKeyValue" style="overflow-wrap:anywhere"></p><button class="btn gold" onclick="copyNewApiKey()">Copy API key</button></div></article>
  <article class="card"><h2 class="section-title">Send email API</h2><p class="hint">POST <code>/v1/emails</code> with <code>Authorization: Bearer YOUR_API_KEY</code>. Send either a regular message (<code>to</code>, <code>subject</code>, <code>text</code>) or a shared template (<code>to</code>, <code>template_key</code>, optional <code>variables</code>). You can also use your own saved template with <code>template_id</code>. Optional <code>account_id</code> selects a connected Gmail mailbox. Sender is always the selected Gmail mailbox.</p><pre id="apiExample" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#092238;color:#dff8ff;padding:12px;border-radius:8px;font-size:11px">{"to":"recipient@example.com","template_key":"confirm_registration","variables":{"user_email":"recipient@example.com","verify_url":"https://example.com/verify-email?token=..."}}</pre><button class="btn" type="button" onclick="copyApiExample()">Copy API example</button></article></div>
  <article class="card section"><h2 class="section-title">Your API keys</h2><div id="apiKeyList" class="empty">Loading API keys…</div></article>
+ <article class="card section" id="apiDocumentation">
+  <div class="switchrow"><div><h2 class="section-title">Complete API documentation</h2><p class="hint">Setup, authentication, request formats, templates, examples and error handling.</p></div><button class="btn gold" type="button" onclick="copyApiDocumentation()">Copy full documentation</button></div>
+  <div class="section">
+   <h3>1. What the API does</h3>
+   <p>Sendvanta exposes an HTTPS email-sending endpoint. Your application sends a JSON request to Sendvanta; Sendvanta checks your API key, chooses a Gmail mailbox already connected to your Sendvanta user, renders an optional template, and sends through the Gmail API. Each API key belongs to one user and cannot access another user's Gmail accounts or private templates.</p>
+   <p><b>Base URL:</b> <code>https://sendvanta.s-d.us.ci</code><br><b>Send endpoint:</b> <code>POST /v1/emails</code><br><b>Full URL:</b> <code>https://sendvanta.s-d.us.ci/v1/emails</code></p>
+  </div>
+  <div class="section">
+   <h3>2. Configure your account</h3>
+   <ol>
+    <li>Sign in to Sendvanta at <code>https://sendvanta.s-d.us.ci</code>.</li>
+    <li>Open <b>Gmail accounts</b> and connect a Gmail mailbox using Google authorization. Sending will not work until at least one mailbox is connected.</li>
+    <li>Open <b>API keys</b>, enter a recognizable key name (for example, Production website), and click <b>Create key</b>.</li>
+    <li>Copy the new <code>sv_live_...</code> key immediately and store it in your server's secret manager or environment variable, such as <code>SENDVANTA_API_KEY</code>. The full key is displayed only once. If lost, revoke it and create another.</li>
+    <li>Keep the key on your backend only. Never put it in browser JavaScript, a mobile app bundle, public repository, URL, or client-side environment variable.</li>
+    <li>Optionally create reusable private templates under <b>Templates</b>. Their IDs are usable only with API keys owned by that same Sendvanta user.</li>
+   </ol>
+   <p><b>Multi-user:</b> each Sendvanta user creates their own key and connects their own Gmail mailbox. A key can only send using mailboxes connected to its owner.</p>
+  </div>
+  <div class="section">
+   <h3>3. Authentication and headers</h3>
+   <p>Every request to the public send API must include your key as a Bearer token and send JSON:</p>
+   <pre>Authorization: Bearer sv_live_YOUR_API_KEY
+Content-Type: application/json</pre>
+   <p>Do not send the key as a query parameter. HTTPS is required. Revoking a key immediately prevents further API authentication with it.</p>
+  </div>
+  <div class="section">
+   <h3>4. Send a regular email</h3>
+   <p>Required fields: <code>to</code>, <code>subject</code>, and <code>text</code> (or <code>body</code>). The recipient must be a valid email address. Subject is limited to 200 characters; message body is limited to 20,000 characters.</p>
+   <pre>curl -X POST "https://sendvanta.s-d.us.ci/v1/emails" \
+  -H "Authorization: Bearer $SENDVANTA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "customer@example.com",
+    "subject": "Your order is confirmed",
+    "text": "Thank you for your order. We will update you soon."
+  }'</pre>
+  </div>
+  <div class="section">
+   <h3>5. Send with a built-in system template</h3>
+   <p>Pass <code>template_key</code> and a <code>variables</code> object. The template subject and message are generated on the server. Every placeholder required by the selected template must be present in <code>variables</code>.</p>
+   <pre>{
+  "to": "customer@example.com",
+  "template_key": "welcome",
+  "variables": {
+    "user_email": "customer@example.com",
+    "dashboard_url": "https://sendvanta.s-d.us.ci"
+  }
+}</pre>
+   <p>Built-in template keys and their required variables:</p>
+   <ul>
+    <li><code>confirm_registration</code>: <code>verify_url</code>, <code>user_email</code></li>
+    <li><code>password_reset</code>: <code>reset_url</code>, <code>user_email</code></li>
+    <li><code>welcome</code>: <code>user_email</code>, <code>dashboard_url</code></li>
+    <li><code>password_changed</code>: <code>support_email</code>, <code>dashboard_url</code></li>
+    <li><code>new_login</code>: <code>signed_in_at</code>, <code>support_email</code></li>
+    <li><code>api_key_created</code>: <code>key_name</code>, <code>dashboard_url</code></li>
+    <li><code>usage_milestone</code>: <code>count</code>, <code>mailbox_email</code>, <code>dashboard_url</code></li>
+   </ul>
+   <p>These are shared service templates. Registration, password reset and account notifications are normally sent automatically by Sendvanta's account flows; the API option is for your own integration use. Never invent or reuse another user's one-time verification/reset token.</p>
+  </div>
+  <div class="section">
+   <h3>6. Send with your private saved template</h3>
+   <p>Create a template under <b>Templates</b> in the dashboard. Use placeholders such as <code>{{name}}</code> in the subject or message. Then send using its template ID:</p>
+   <pre>{
+  "to": "customer@example.com",
+  "template_id": "YOUR_PRIVATE_TEMPLATE_ID",
+  "variables": {
+    "name": "Alex"
+  }
+}</pre>
+   <p>The private template must belong to the same Sendvanta user who owns the API key. Missing placeholders return a validation error. HTML template values are escaped before insertion.</p>
+  </div>
+  <div class="section">
+   <h3>7. Choose a connected Gmail mailbox</h3>
+   <p><code>account_id</code> is optional. If omitted, Sendvanta uses the signed-in user's selected/default connected Gmail mailbox. If supplied, it must identify a mailbox connected to the API key owner.</p>
+   <pre>{
+  "to": "customer@example.com",
+  "subject": "Hello",
+  "text": "Message from Sendvanta.",
+  "account_id": "YOUR_CONNECTED_GMAIL_ACCOUNT_ID"
+}</pre>
+   <p>The sender address is always the selected Gmail mailbox. Custom <code>from</code> and <code>from_email</code> fields are not supported.</p>
+  </div>
+  <div class="section">
+   <h3>8. Success response</h3>
+   <pre>{
+  "data": {
+    "id": "SENDVANTA_MESSAGE_ID",
+    "provider_message_id": "GMAIL_MESSAGE_ID",
+    "account_id": "CONNECTED_ACCOUNT_ID",
+    "sent_24h": 1,
+    "limit": 500
+  }
+}</pre>
+   <p>A successful response means Gmail accepted the message for sending. Save the returned message ID for your own application logs.</p>
+  </div>
+  <div class="section">
+   <h3>9. Common HTTP errors</h3>
+   <ul>
+    <li><code>400</code> — Invalid JSON, invalid recipient, missing subject/body, unsupported custom sender, or missing template variables.</li>
+    <li><code>401</code> — Missing, malformed, revoked, or invalid Bearer API key.</li>
+    <li><code>404</code> — Requested system template or private template was not found or is not owned by this API key's user.</li>
+    <li><code>409</code> — No connected/eligible Gmail mailbox is available for this user.</li>
+    <li><code>429</code> — This mailbox reached Sendvanta's 500 successful-send rolling 24-hour application safety cap. Google's own quota may be lower.</li>
+    <li><code>502</code> — Gmail/provider sending failed. Check the response's <code>error</code> message and the connected mailbox authorization.</li>
+   </ul>
+   <p>Error responses use JSON with an <code>error</code> message; some send failures also include a machine-readable <code>code</code>.</p>
+  </div>
+  <div class="section">
+   <h3>10. Usage limits and safe operation</h3>
+   <ul>
+    <li>Application safety cap: 500 successful sends per connected Gmail mailbox per rolling 24 hours. This is not a guaranteed Google quota.</li>
+    <li>Google API quotas and account policies can be lower or change. Follow Google's policies; do not rotate accounts to bypass limits.</li>
+    <li>Send only to recipients who expect your message. Respect consent, unsubscribe requests and applicable anti-spam laws.</li>
+    <li>API keys are user-scoped and revocable. Store them securely and rotate by revoking a compromised key and creating a replacement.</li>
+    <li>There is no public API-key endpoint for listing other users, Gmail accounts, or private templates. Use the dashboard to manage your own workspace resources.</li>
+   </ul>
+  </div>
+ </article>
 </section>
 <section class="page" id="templates">
  <div class="heading"><div><div class="eyebrow">CONTENT</div><h1>Templates.</h1><p class="sub">Save reusable subject and plain-text message templates.</p></div></div>
@@ -419,7 +539,19 @@ $('composeTemplate').addEventListener('change',()=>{
  const t=kind==='system'?(window.sendvantaSystemTemplates||[]).find(x=>x.template_key===id):(window.sendvantaTemplates||[]).find(x=>x.id===id);
  if(t){$('subject').value=t.subject||'';$('body').value=t.text_body||t.body||'';populateTemplateVariables(t,kind)}
 });
-function copyApiExample(){const value=$('apiExample').textContent;navigator.clipboard?.writeText(value).then(()=>toast('API example copied.')).catch(()=>toast('Select and copy the example manually.'))}
+async function copyTextToClipboard(value,successMessage){
+ try{
+  if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value)}
+  else{
+   const field=document.createElement('textarea');field.value=value;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();
+   const copied=document.execCommand('copy');field.remove();if(!copied)throw new Error('Clipboard unavailable');
+  }
+  toast(successMessage);
+ }catch{toast('Copy is unavailable in this browser. Select the documentation text and copy it manually.')}
+}
+function copyApiExample(){copyTextToClipboard($('apiExample').textContent,'API example copied.')}
+function copyApiDocumentation(){copyTextToClipboard($('apiDocumentation').innerText,'Full API documentation copied.')}
+
 function editTemplate(id){const t=(window.sendvantaTemplates||[]).find(x=>x.id===id);if(!t)return;$('templateId').value=t.id;$('templateName').value=t.name;$('templateSubject').value=t.subject;$('templateBody').value=t.body;go('templates')}
 async function saveTemplate(){const payload={id:$('templateId').value||undefined,name:$('templateName').value.trim(),subject:$('templateSubject').value.trim(),body:$('templateBody').value};try{await api('/api/templates',{method:'POST',body:JSON.stringify(payload)});$('templateId').value='';$('templateName').value='';$('templateSubject').value='';$('templateBody').value='';await loadTemplates();toast('Template saved.')}catch(e){toast(e.message)}}
 async function deleteTemplate(id){if(!confirm('Delete this template?'))return;try{await api('/api/templates/'+encodeURIComponent(id),{method:'DELETE'});await loadTemplates();toast('Template deleted.')}catch(e){toast(e.message)}}
