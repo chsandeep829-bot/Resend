@@ -535,6 +535,13 @@ async function handle(request, env) {
     const accountId = String(body.account_id || settings?.selected_account_id || accounts.find(a => a.is_primary)?.id || accounts[0]?.id || "");
     const account = accounts.find(a => a.id === accountId);
     if (!account) return json({ error: "Connect and select a Gmail account first.", connect_account: true }, 409);
+    const fromEmail = String(body.from_email || "").trim().toLowerCase();
+    if (fromEmail) {
+      const match = fromEmail.match(/^[^\\s@<>]+@([^\\s@<>]+)$/);
+      if (!match) return json({ error: "Enter a valid From email address." }, 400);
+      const verified = await env.DB.prepare("SELECT id FROM sender_domains WHERE user_id=? AND domain=? AND verified_at IS NOT NULL").bind(user.id, match[1]).first();
+      if (!verified) return json({ error: "Verify the sender domain before using this From address." }, 403);
+    }
     const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now - 86400).first();
     const sentCount = recent?.n || 0;
     if (sentCount >= ACCOUNT_DAILY_CAP) {
