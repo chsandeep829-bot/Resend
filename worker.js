@@ -89,6 +89,22 @@ async function consumeAuthLimit(env, key, limit, windowSeconds) {
   await env.DB.prepare("UPDATE auth_rate_limits SET attempts=attempts+1 WHERE bucket_key=?").bind(key).run();
   return true;
 }
+async function sendEmailVerification(email, token, env, origin) {
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) throw new Error("Email provider is not configured.");
+  const verifyUrl = new URL("/verify-email", origin);
+  verifyUrl.searchParams.set("token", token);
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: env.RESEND_FROM_EMAIL, to: [email], subject: "Verify your Sendvanta email",
+      text: "Verify your Sendvanta account using this link. It expires in 24 hours: " + verifyUrl.toString(),
+      html: "<p>Welcome to Sendvanta. Verify your email address to activate your account.</p><p><a href=\"" + verifyUrl.toString() + "\">Verify email address</a></p><p>This link expires in 24 hours.</p>"
+    })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.message || "Verification email could not be sent.");
+}
 async function sendPasswordResetEmail(email, token, env, origin) {
   if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) throw new Error("Password reset email provider is not configured.");
   const resetUrl = new URL("/reset-password", origin);
@@ -235,7 +251,7 @@ async function handle(request, env) {
   const redirectUri = url.origin + "/auth/google/callback";
   const now = Math.floor(Date.now() / 1000);
 
-  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET) });
+  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET), password_reset_email_configured: Boolean(env.RESEND_API_KEY && env.RESEND_FROM_EMAIL) });
 
   if (url.pathname === "/api/public-config" && request.method === "GET") {
     return json({ app_name: "Sendvanta", publisher: "Sandeep Developments", turnstile_site_key: env.TURNSTILE_SITE_KEY || "", turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET) });
@@ -275,6 +291,7 @@ async function handle(request, env) {
 
   if (url.pathname === "/api/auth/register" && request.method === "POST") {
     if (!env.DB || !env.SESSION_SECRET || !await validTurnstileProof(request, env)) return json({ error: "Complete the security check and try again." }, 403);
+    if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) return json({ error: "Account verification email is not configured yet. Please contact support." }, 503);
     let body; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
     const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
@@ -283,17 +300,34 @@ async function handle(request, env) {
     if (!await consumeAuthLimit(env, "register:" + await sha256(ip), 5, 3600)) return json({ error: "Too many attempts. Please try again later." }, 429);
     if (await env.DB.prepare("SELECT id FROM users WHERE lower(email)=?").bind(email).first()) return json({ error: "An account with this email already exists. Sign in instead." }, 409);
     const now = Math.floor(Date.now() / 1000), userId = crypto.randomUUID(), salt = crypto.getRandomValues(new Uint8Array(16));
+    const token = b64url(crypto.getRandomValues(new Uint8Array(32))), tokenHash = await sha256(token);
     try {
       await env.DB.batch([
         env.DB.prepare("INSERT INTO users(id,google_sub,email,name,picture,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(userId, "password:" + email, email, "", "", now, now),
-        env.DB.prepare("INSERT INTO password_credentials(user_id,password_salt,password_hash,created_at,updated_at) VALUES(?,?,?,?,?)").bind(userId, b64url(salt), await hashPassword(password, salt), now, now)
+        env.DB.prepare("INSERT INTO password_credentials(user_id,password_salt,password_hash,created_at,updated_at) VALUES(?,?,?,?,?)").bind(userId, b64url(salt), await hashPassword(password, salt), now, now),
+        env.DB.prepare("INSERT INTO email_verification_tokens(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(tokenHash, userId, now + 86400, now)
       ]);
+      await sendEmailVerification(email, token, env, url.origin);
     } catch (e) {
-      if (String(e.message || "").toLowerCase().includes("unique")) return json({ error: "An account with this email already exists. Sign in instead." }, 409);
-      throw e;
+      await env.DB.prepare("DELETE FROM users WHERE id=?").bind(userId).run();
+      console.error("email_verification_delivery_failed", { message: e.message });
+      return json({ error: "Could not create the account or send its verification email. Please try again later." }, 502);
     }
-    const session = await saveSession(userId, env, body.remember_me === true);
-    return json({ ok: true }, 201, { "Set-Cookie": setCookie(COOKIE, session.raw, session.ttl) });
+    return json({ ok: true, message: "Account created. Check your inbox and verify your email before signing in." }, 201);
+  }
+
+  if (url.pathname === "/api/auth/verify-email" && request.method === "POST") {
+    let body; try { body = await request.json(); } catch { return json({ error: "Invalid verification request." }, 400); }
+    const token = String(body.token || "");
+    if (!token || token.length > 128) return json({ error: "Verification link is invalid or expired." }, 400);
+    const tokenHash = await sha256(token), now = Math.floor(Date.now() / 1000);
+    const row = await env.DB.prepare("SELECT user_id FROM email_verification_tokens WHERE token_hash=? AND used_at IS NULL AND expires_at>?").bind(tokenHash, now).first();
+    if (!row) return json({ error: "Verification link is invalid or expired. Create a new account or contact support." }, 400);
+    const claimed = await env.DB.prepare("UPDATE email_verification_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>?").bind(now, tokenHash, now).run();
+    if (!claimed.meta?.changes) return json({ error: "This verification link has already been used." }, 400);
+    await env.DB.prepare("INSERT INTO email_verifications(user_id,verified_at) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET verified_at=excluded.verified_at").bind(row.user_id, now).run();
+    await env.DB.prepare("DELETE FROM email_verification_tokens WHERE user_id=? AND token_hash<>?").bind(row.user_id, tokenHash).run();
+    return json({ ok: true, message: "Email verified. You can now sign in." });
   }
 
   if (url.pathname === "/api/auth/login" && request.method === "POST") {
@@ -303,7 +337,7 @@ async function handle(request, env) {
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254 || !password || password.length > 128) return json({ error: "Invalid email or password." }, 400);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (!await consumeAuthLimit(env, "login-ip:" + await sha256(ip), 12, 900) || !await consumeAuthLimit(env, "login-email:" + await sha256(email), 8, 900)) return json({ error: "Too many sign-in attempts. Please try again later." }, 429);
-    const row = await env.DB.prepare("SELECT u.id,c.password_salt,c.password_hash FROM users u JOIN password_credentials c ON c.user_id=u.id WHERE lower(u.email)=?").bind(email).first();
+    const row = await env.DB.prepare("SELECT u.id,c.password_salt,c.password_hash FROM users u JOIN password_credentials c ON c.user_id=u.id JOIN email_verifications v ON v.user_id=u.id WHERE lower(u.email)=?").bind(email).first();
     if (!row || !await verifyPassword(password, row.password_salt, row.password_hash)) return json({ error: "Email or password is incorrect." }, 401);
     const session = await saveSession(row.id, env, body.remember_me === true);
     return json({ ok: true }, 200, { "Set-Cookie": setCookie(COOKIE, session.raw, session.ttl) });
@@ -317,7 +351,7 @@ async function handle(request, env) {
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (!await consumeAuthLimit(env, "reset-ip:" + await sha256(ip), 5, 900) || !await consumeAuthLimit(env, "reset-email:" + await sha256(email), 3, 3600)) return json({ error: "Too many requests. Please try again later." }, 429);
-    const user = await env.DB.prepare("SELECT u.id FROM users u JOIN password_credentials c ON c.user_id=u.id WHERE lower(u.email)=?").bind(email).first();
+    const user = await env.DB.prepare("SELECT u.id FROM users u JOIN password_credentials c ON c.user_id=u.id JOIN email_verifications v ON v.user_id=u.id WHERE lower(u.email)=?").bind(email).first();
     if (user) {
       const token = b64url(crypto.getRandomValues(new Uint8Array(32))), tokenHash = await sha256(token), created = Math.floor(Date.now() / 1000);
       await env.DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=?").bind(user.id).run();
@@ -652,6 +686,7 @@ async function handle(request, env) {
   if (url.pathname.startsWith("/api/")) return json({ error: "API endpoint not found." }, 404);
   if ((url.pathname === "/" || url.pathname === "/index.html") && !(await sessionUser(request, env))) return new Response(null, { status: 302, headers: { Location: "/login", "Cache-Control": "no-store" } });
   if (url.pathname === "/reset-password") return env.ASSETS.fetch(new Request(new URL("/reset-password.html", url)));
+  if (url.pathname === "/verify-email") return env.ASSETS.fetch(new Request(new URL("/verify-email.html", url)));
   return env.ASSETS.fetch(request);
 }
 export default { async fetch(request, env) {
