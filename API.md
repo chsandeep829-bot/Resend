@@ -1,7 +1,7 @@
 # Sendvanta Email API
 
 **Production base URL:** https://sendvanta.s-d.us.ci  
-**Public send endpoint:** `POST https://sendvanta.s-d.us.ci/v1/emails`
+**Public send endpoint:** `POST /v1/emails` — full URL: `https://sendvanta.s-d.us.ci/v1/emails`
 
 ## 1. How the API works
 
