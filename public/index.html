@@ -11,6 +11,51 @@
 @keyframes appear{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media(max-width:850px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.two-col{grid-template-columns:1fr}}
 @media(max-width:560px){.topbar{height:62px}.brand{font-size:18px}.brandmark{width:29px;height:29px}.topstatus{display:none}.main{padding-top:27px}.heading{align-items:flex-start;flex-direction:column}.cards{grid-template-columns:1fr;gap:10px}.card{padding:16px}.stat{font-size:32px}.account{align-items:flex-start;flex-direction:column}.account-actions{width:100%}.account-actions button{flex:1}.notification-panel,.menu-panel{top:56px;right:8px}}
+
+/* Unified three-colour blend: gold 60%, black 30%, white 10% */
+body{
+ background:
+  radial-gradient(ellipse at 12% 8%,rgba(17,17,15,.92) 0%,rgba(17,17,15,.62) 19%,transparent 43%),
+  radial-gradient(ellipse at 88% 88%,rgba(17,17,15,.88) 0%,rgba(17,17,15,.45) 24%,transparent 48%),
+  linear-gradient(128deg,#a77d18 0%,#d7b247 28%,#f0d47c 57%,#d7b247 76%,#806018 100%);
+ background-attachment:fixed;
+}
+.topbar{
+ background:linear-gradient(108deg,#11110f 0%,#201d15 30%,#59451a 68%,#a77d18 100%);
+ border-bottom:1px solid rgba(240,212,124,.5);
+}
+.brandmark{
+ background:linear-gradient(135deg,#fff9e9 0%,#f0d47c 28%,#d7b247 68%,#a77d18 100%);
+ box-shadow:0 0 18px rgba(240,212,124,.3);
+}
+.main{position:relative}
+.card{
+ background:linear-gradient(132deg,rgba(255,249,233,.97) 0%,rgba(240,212,124,.94) 48%,rgba(215,178,71,.94) 100%);
+ border:1px solid rgba(255,249,233,.62);
+ box-shadow:0 12px 30px rgba(17,17,15,.18),inset 0 1px rgba(255,255,255,.55);
+}
+.notice{
+ background:linear-gradient(115deg,#11110f 0%,#24231f 34%,#59451a 72%,#a77d18 100%);
+ border:1px solid rgba(240,212,124,.55);
+}
+.menu-panel,.notification-panel{
+ background:linear-gradient(145deg,#11110f 0%,#29251a 42%,#6e541e 100%);
+ border-color:rgba(240,212,124,.65);
+}
+.iconbtn{
+ background:linear-gradient(135deg,#11110f 0%,#302718 58%,#70551c 100%);
+ border-color:rgba(240,212,124,.5);
+}
+.btn:not(.dark):not(.gold){
+ background:linear-gradient(120deg,#fff9e9 0%,#f0d47c 62%,#d7b247 100%);
+ border-color:#a77d18;
+}
+.btn.dark{
+ background:linear-gradient(115deg,#11110f 0%,#29251a 55%,#59451a 100%);
+ border-color:#59451a;
+}
+@media(max-width:560px){body{background-attachment:scroll}}
+
 </style>
 </head>
 <body>
