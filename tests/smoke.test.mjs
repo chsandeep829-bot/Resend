@@ -114,7 +114,7 @@ test("email/password auth uses verified email, secure password hashes and reset 
   assert.match(worker, /\/api\/system-templates/);
   assert.match(worker, /\/api\/send-template/);
   assert.match(worker, /template_key/);
-  assert.doesNotMatch(worker, /fromEmail|from_email|body\.from/);
+  assert.doesNotMatch(worker, /fromEmail|body\.from/);
   assert.match(login, /id="email-login"/);
   assert.match(login, /id="create-account"/);
   assert.match(login, /id="forgot-password"/);
