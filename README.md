@@ -1,87 +1,152 @@
 # Sendvanta — by Sandeep Developments
 
-A Cloudflare Workers + Workers Static Assets application. The dashboard UI is served from `public/`; API requests are handled by `worker.js`; user and email metadata are stored in Cloudflare D1.
+Sendvanta is a multi-user email workspace built on Cloudflare Workers, Workers Static Assets, and Cloudflare D1. Every person signs in to their own workspace. Gmail mailboxes, API keys, user-created templates, contacts, and activity logs are scoped to that signed-in user.
 
-## Implemented
+## Product and production URLs
 
-- Google OAuth sign-in with verified Google identity.
-- Email/password registration and sign-in with verified email ownership, PBKDF2 password hashing, rate limits and secure HttpOnly sessions.
-- Single-use, one-hour password reset links delivered through the administrator-configured Resend API.
-- Remember Me sessions (14 days) or shorter device sessions (8 hours).
-- Encrypted Gmail access and refresh tokens.
-- Multiple Gmail mailboxes connected to one workspace, with explicit manual mailbox selection.
-- Account-specific send history and a 500-successful-send rolling 24-hour application safety cap per mailbox.
-- Persistent in-app notifications at 100, 200, 300, 400 and 500 successful sends per mailbox per rolling 24 hours.
-- Three-line navigation menu, Ocean Blue responsive dashboard and animated sign-in experience, account management and notification preferences.
-- Email activity history and a production health endpoint.
-- Revocable API keys (SHA-256 hashes at rest, one-time secret display) and authenticated `POST /v1/emails` endpoint.
-- Optional custom `From` addresses are passed to Gmail; Gmail / Workspace must already authorize the address as a Send mail as alias. No app-level domain verification is required.
-- User-owned email template CRUD and contact CRUD with explicit consent status tracking.
+- Product: **Sendvanta**
+- Publisher: **Sandeep Developments**
+- Production URL: https://sendvanta.s-d.us.ci
+- Login: https://sendvanta.s-d.us.ci/login
+- Google OAuth callback: https://sendvanta.s-d.us.ci/auth/google/callback
+- Legal pages: /terms and /privacy
 
-## Branding, sign-in and legal pages
+## Authentication and access control
 
-- Product name: **Sendvanta**; publisher label: **Sandeep Developments**.
-- Production dashboard uses the Ocean Blue theme; `/login` is the matching animated sign-in page.
-- Separate public legal pages: `/terms` and `/privacy`. These are initial product-policy drafts and must be reviewed by qualified counsel before public launch.
-- Google OAuth callback remains `https://sendvanta.s-d.us.ci/auth/google/callback`; the production hostname has not been renamed.
+- Google OAuth sign-in and email/password registration/sign-in.
+- New email/password accounts must verify ownership of their email address.
+- Passwords use PBKDF2-SHA-256 with per-user random salts.
+- Password reset links are single-use and expire after one hour.
+- Remember Me sessions last 14 days; non-remembered sessions last 8 hours.
+- Dashboard pages and session APIs require sign-in. API-key email sending is separately authenticated using a user-owned, revocable Bearer key.
+- Rate limiting applies to registration, login and reset flows.
+- Google Gmail authorization is always granted by the mailbox owner. A user's API key cannot send through another user's Gmail mailbox.
 
-## Cloudflare Turnstile setup
+## Sending
 
-The login flow verifies Turnstile tokens server-side at Cloudflare Siteverify, checks the `login` action and request hostname, then issues a short-lived signed HttpOnly proof cookie before allowing the existing Google OAuth redirect. The Google OAuth client details and callback are unchanged.
+- Gmail API sends from the Gmail mailbox selected by the signed-in user. There is no custom From field in the dashboard or public Email API.
+- Users may connect multiple Gmail accounts and explicitly select the mailbox used for each send.
+- Each mailbox has a 500-successful-send rolling 24-hour application safety cap. Google's own quotas and policies may be lower or different. Sendvanta does not automatically rotate accounts to evade provider limits.
+- Email activity and sending limits are scoped to the user and Gmail mailbox.
 
-Configure these deployment values after creating a Turnstile widget restricted to `resend.s-d.us.ci`:
-- GitHub Actions variable: `TURNSTILE_SITE_KEY` (public site key).
-- GitHub Actions secret: `TURNSTILE_SECRET` (private secret; never commit or paste into chat).
+## Templates
 
-If either value is missing, the login page intentionally disables Google sign-in rather than bypassing the robot check. The widget uses action `login`; Siteverify validates the action and hostname.
+Sendvanta provides shared system templates and private user-created templates.
 
-## Important sending policy
+### Built-in shared templates
 
-The 500-email value is an application safety cap, **not a statement of Google's quota**. Google may enforce a lower or different limit. The app never automatically rotates mailboxes to bypass provider limits. At 500 successful sends from one mailbox in the rolling 24-hour window, that mailbox is paused by the app and the user is prompted to connect/select another mailbox only when that use complies with Google's terms, quota and anti-abuse policies. Every mailbox must be separately authorized by its owner.
+- `confirm_registration` — verify a new account's email address.
+- `password_reset` — reset a forgotten password.
+- `welcome` — welcome a newly verified user.
+- `password_changed` — notify a user after a password change.
+- `new_login` — notify a user about a new sign-in.
+- `api_key_created` — notify a user that an API key was created.
+- `usage_milestone` — notify about a mailbox sending milestone.
 
-Gmail API sending is not a general-purpose bulk marketing service. Obtain appropriate recipient consent, honor unsubscribes, and do not use connected accounts to evade provider limits.
+System templates are stored centrally and are available to all signed-in users. Registration and password-reset emails use the shared templates and the administrator-configured Resend transactional email provider. Users do not need to supply or connect a Resend API key.
 
-## Not yet implemented
+Template variables use `{{variable_name}}` placeholders. HTML templates are sent as multipart/alternative messages with a plain-text fallback. Values inserted into HTML are HTML-escaped.
 
-The following product areas remain out of scope / not yet implemented:
-- Built-in shared transactional templates and user-owned plain-text templates can be selected in Compose or sent through the Email API with template variables.
-- Contact import/export, list segmentation, consent evidence capture, public unsubscribe pages and campaign controls.
-- Dedicated email-delivery/bounce webhooks and analytics.
+### User templates
 
-This project should not be described as a complete Resend replacement until these features, provider-policy review, security review and critical end-to-end tests are complete.
+Each signed-in user can create, edit, list and delete their own plain-text templates. A user cannot read or send another user's private templates.
 
-## Product APIs and email authentication
+## Email API
 
-- Dashboard API-key management: `GET/POST /api/keys`, `DELETE /api/keys/:id`. Raw keys are shown once; only SHA-256 hashes are stored.
-- Email API: `POST /v1/emails` with `Authorization: Bearer sv_live_...` and JSON `{ "to": "recipient@example.com", "subject": "Hello", "text": "Message" }`. Optional `account_id` selects an already-connected Gmail mailbox. Sender identity is always the selected Gmail mailbox; custom `from` fields are not accepted.
-- Domain management: `GET/POST /api/domains`, `POST /api/domains/:id/verify`. Add the generated TXT record at `_sendvanta.<domain>` with value `sendvanta-verification=<token>`.
-- User templates: `GET/POST /api/templates`, `DELETE /api/templates/:id`.\n- Shared system templates: `GET /api/system-templates` (session-authenticated). Send one through the dashboard with `POST /api/send-template`, or through `POST /v1/emails` with `template_key` and optional `variables`. The API also accepts a user-owned `template_id` (scoped to the API key owner).\n- Built-in template keys: `confirm_registration`, `password_reset`, `welcome`, `password_changed`, `new_login`, `api_key_created`, `usage_milestone`. Templates support `{{variable_name}}` placeholders. HTML templates are sent as multipart/alternative with a plain-text fallback.
-- Contacts: `GET/POST /api/contacts`, `DELETE /api/contacts/:id`. Contact consent defaults to `unknown`; no campaigns are sent from the contact list.
-- Leave the optional `From` field blank to send from the selected Gmail account. If a custom address is entered, Gmail must already authorize it as a Send mail as alias.
-- Migrations `0003_api_domains_templates_contacts.sql` through `0006_system_email_templates.sql` are additive and are run by the deployment workflow before Worker deployment.
+Create an API key in the signed-in workspace. The raw key is displayed only once; Sendvanta stores only its SHA-256 hash. Keys are scoped to their owner.
 
-## Configuration
+Endpoint: `POST https://sendvanta.s-d.us.ci/v1/emails`
 
-- Production domain: `https://sendvanta.s-d.us.ci`
-- Google OAuth callback: `https://sendvanta.s-d.us.ci/auth/google/callback`
-- Worker secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, `TURNSTILE_SECRET`, and `RESEND_API_KEY`. `RESEND_API_KEY` is the administrator-owned global key used for all password verification and reset emails; users never configure their own key.\n- GitHub Actions variable: `RESEND_FROM_EMAIL` (a sender address/domain already verified in the Resend provider). Worker variable: `TURNSTILE_SITE_KEY`.
-- D1 binding: `DB`, database `resend-db`.
-- `TOKEN_ENCRYPTION_KEY` must be 64 hexadecimal characters (32 random bytes). Never paste it into source code, logs or chat.
+Headers:
+```http
+Authorization: Bearer sv_live_YOUR_KEY
+Content-Type: application/json
+```
 
-Google OAuth consent screen currently uses the Google project's configured audience and test-user restrictions. Public availability for Gmail scopes may require Google's verification and publishing process.
+Send a plain-text email:
+```json
+{
+  "to": "recipient@example.com",
+  "subject": "Hello",
+  "text": "Message body",
+  "account_id": "optional-connected-mailbox-id"
+}
+```
 
-## Database migration
+Send a shared system template:
+```json
+{
+  "to": "recipient@example.com",
+  "template_key": "welcome",
+  "variables": {
+    "user_email": "recipient@example.com",
+    "dashboard_url": "https://sendvanta.s-d.us.ci"
+  }
+}
+```
 
-The additive multi-mailbox/notification schema is recorded in `migrations/0002_multi_account_notifications.sql`. It was applied to the production D1 database on 2026-12-18. **Do not run that one-time file again against the already-migrated production database.** Legacy single-mailbox tokens remain readable from `oauth_tokens` and are supported while accounts are reconnected into the new table. Migrations `0004_email_password_auth.sql` and `0005_email_verification.sql` add password credentials, reset tokens, rate limits and email verification; they are applied by the deployment workflow. Existing domain rows are preserved.
+Send a private template owned by the API key's user:
+```json
+{
+  "to": "recipient@example.com",
+  "template_id": "YOUR_PRIVATE_TEMPLATE_ID",
+  "variables": {
+    "name": "Alex"
+  }
+}
+```
 
-For a fresh database, first apply the original base schema documented in the project history, then apply the migration once using the D1 migration workflow appropriate to the target environment. Never apply production migrations without a backup/recovery plan.
+Optional `account_id` selects one of the API key owner's already-connected Gmail mailboxes. If omitted, the user's selected/default mailbox is used. The API does not accept a custom `from` field.
 
-## Development and checks
+### Dashboard template endpoints
 
-- `npm test` — checks Worker syntax, inline browser script syntax and key UI/API invariants.
-- `node --check worker.js` — Worker JavaScript syntax check.
-- `npx wrangler deploy --config wrangler.jsonc` — deploy using the configured Cloudflare account.
+- `GET /api/system-templates` — list shared built-in templates (requires a session).
+- `POST /api/send-template` — send a shared template (`template_key`) or the current user's private template (`template_id`).
+- `GET/POST /api/templates` — list or create/update the current user's private templates.
+- `DELETE /api/templates/:id` — delete a private template owned by the current user.
 
-## Deployment
+## Other workspace features
 
-GitHub Actions deploys on pushes to `main`. Required GitHub Actions secrets are synced to Cloudflare Worker secrets before deployment. The workflow runs smoke tests and verifies `https://sendvanta.s-d.us.ci/api/health` after deployment.
+- Gmail account connect, select and disconnect.
+- Sending history, in-app notifications and account-level usage.
+- User-owned API key management.
+- User-owned contact management with consent status. Contacts with unknown or unsubscribed consent must not be used for marketing.
+- Terms of Service and Privacy Policy pages.
+
+## Administrator configuration
+
+Configure the following as GitHub Actions secrets/variables. Never put secrets in source code or send them in chat.
+
+Secrets:
+- `CLOUDFLARE_API_TOKEN`
+- `CLOUDFLARE_ACCOUNT_ID`
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `SESSION_SECRET`
+- `TOKEN_ENCRYPTION_KEY` (64 hexadecimal characters / 32 random bytes)
+- `TURNSTILE_SECRET`
+- `RESEND_API_KEY` (one administrator-owned provider key used by the app's shared registration and password-reset email templates)
+
+Variables:
+- `TURNSTILE_SITE_KEY`
+- `RESEND_FROM_EMAIL` (a sender address verified with the Resend transactional email provider)
+
+The Resend API key and sender are application-wide configuration. Individual users do not enter provider credentials.
+
+Google OAuth must authorize the exact production callback above. Gmail's `gmail.send` scope may require Google's OAuth verification before unrestricted public use.
+
+## Cloudflare and database
+
+- Worker entry point: `worker.js`
+- Static assets: `public/`
+- D1 database binding: `DB` / `resend-db`
+- Migrations `0003`–`0006` are additive and applied by the deployment workflow.
+- Existing domain records from the former Domains feature are retained; they are not required for Gmail sending.
+
+## Development and deployment
+
+- `node --check worker.js` — check Worker syntax.
+- `npm test` — run source smoke tests, including browser script parsing and API/migration assertions.
+- Pushes to `main` run the GitHub Actions deployment workflow. The workflow applies migrations, deploys Worker/static assets and verifies the production health endpoint.
+
+The 500-send cap is an application safety limit, not a promise of Google's quota. Gmail API sending must comply with Google policies and applicable anti-spam and privacy requirements. Obtain appropriate recipient consent and honor unsubscribe requests.
