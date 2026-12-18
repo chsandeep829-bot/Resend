@@ -1,6 +1,8 @@
 const COOKIE = "__Host-resend_session";
 const STATE_COOKIE = "__Host-resend_oauth";
 const SESSION_TTL = 60 * 60 * 24 * 14;
+const ACCOUNT_DAILY_CAP = 500;
+const MILESTONE_STEP = 100;
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO = "https://openidconnect.googleapis.com/v1/userinfo";
@@ -34,7 +36,7 @@ function clearCookie(name) {
   return `${name}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
 function json(data, status = 200, headers = {}) {
-  return Response.json(data, { status, headers });
+  return Response.json(data, { status, headers: { "Cache-Control": "no-store", ...headers } });
 }
 async function sha256(value) {
   return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
@@ -42,6 +44,14 @@ async function sha256(value) {
 async function hmac(value, secret) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return b64url(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value))));
+}
+async function constantTimeEqual(a, b) {
+  const enc = new TextEncoder();
+  const [left, right] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b))
+  ]);
+  return crypto.subtle.timingSafeEqual(left, right);
 }
 async function encrypt(value, env) {
   const key = await crypto.subtle.importKey("raw", hexBytes(env.TOKEN_ENCRYPTION_KEY), "AES-GCM", false, ["encrypt"]);
@@ -51,6 +61,7 @@ async function encrypt(value, env) {
 }
 async function decrypt(value, env) {
   const [iv, data] = value.split(".");
+  if (!iv || !data) throw new Error("Stored Gmail authorization is invalid. Reconnect the account.");
   const key = await crypto.subtle.importKey("raw", hexBytes(env.TOKEN_ENCRYPTION_KEY), "AES-GCM", false, ["decrypt"]);
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64url(iv) }, key, fromB64url(data));
   return new TextDecoder().decode(plain);
@@ -84,32 +95,72 @@ async function exchangeCode(code, env, redirectUri) {
   if (!res.ok) throw new Error(data.error_description || data.error || "Google token exchange failed");
   return data;
 }
-async function accessTokenFor(userId, env) {
-  const row = await env.DB.prepare("SELECT encrypted_access_token,encrypted_refresh_token,access_expires_at,scope FROM oauth_tokens WHERE user_id=?").bind(userId).first();
-  if (!row) throw new Error("Connect a Gmail account first.");
+async function accountRows(user, env) {
+  const rows = await env.DB.prepare("SELECT id,email,name,picture,is_primary,created_at FROM gmail_accounts WHERE user_id=? ORDER BY is_primary DESC,created_at ASC").bind(user.id).all();
+  const accounts = rows.results || [];
+  const legacy = await env.DB.prepare("SELECT u.id,u.email,u.name,u.picture,u.created_at FROM oauth_tokens t JOIN users u ON u.id=t.user_id WHERE t.user_id=?").bind(user.id).first();
+  if (legacy && !accounts.some(a => a.email.toLowerCase() === legacy.email.toLowerCase())) {
+    accounts.unshift({ id: user.id, email: legacy.email, name: legacy.name, picture: legacy.picture, is_primary: accounts.length ? 0 : 1, created_at: legacy.created_at, legacy: true });
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const usage = await env.DB.prepare("SELECT account_id,COUNT(*) AS sent FROM email_logs WHERE user_id=? AND status='sent' AND created_at>? GROUP BY account_id").bind(user.id, now - 86400).all();
+  const counts = new Map((usage.results || []).map(x => [x.account_id, x.sent]));
+  return accounts.map(a => ({ ...a, sent_24h: counts.get(a.id) || 0, daily_app_limit: ACCOUNT_DAILY_CAP, limit_reached: (counts.get(a.id) || 0) >= ACCOUNT_DAILY_CAP }));
+}
+async function accessTokenFor(accountId, userId, env) {
+  let row = await env.DB.prepare("SELECT id,encrypted_access_token,encrypted_refresh_token,access_expires_at,scope FROM gmail_accounts WHERE id=? AND user_id=?").bind(accountId, userId).first();
+  let legacy = false;
+  if (!row && accountId === userId) {
+    row = await env.DB.prepare("SELECT user_id AS id,encrypted_access_token,encrypted_refresh_token,access_expires_at,scope FROM oauth_tokens WHERE user_id=?").bind(userId).first();
+    legacy = Boolean(row);
+  }
+  if (!row) throw new Error("Select a connected Gmail account first.");
   if (row.access_expires_at > Math.floor(Date.now() / 1000) + 60) return decrypt(row.encrypted_access_token, env);
-  if (!row.encrypted_refresh_token) throw new Error("Gmail authorization expired. Reconnect your Google account.");
+  if (!row.encrypted_refresh_token) throw new Error("Gmail authorization expired. Reconnect this account.");
   const refresh = await decrypt(row.encrypted_refresh_token, env);
   const res = await fetch(GOOGLE_TOKEN, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, refresh_token: refresh, grant_type: "refresh_token" }) });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error_description || "Could not refresh Gmail authorization. Reconnect your account.");
+  if (!res.ok) throw new Error(data.error_description || "Could not refresh Gmail authorization. Reconnect this account.");
   const now = Math.floor(Date.now() / 1000);
-  await env.DB.prepare("UPDATE oauth_tokens SET encrypted_access_token=?,access_expires_at=?,updated_at=? WHERE user_id=?").bind(await encrypt(data.access_token, env), now + (data.expires_in || 3600), now, userId).run();
+  const encrypted = await encrypt(data.access_token, env);
+  if (legacy) {
+    await env.DB.prepare("UPDATE oauth_tokens SET encrypted_access_token=?,access_expires_at=?,updated_at=? WHERE user_id=?").bind(encrypted, now + (data.expires_in || 3600), now, userId).run();
+  } else {
+    await env.DB.prepare("UPDATE gmail_accounts SET encrypted_access_token=?,access_expires_at=?,updated_at=? WHERE id=? AND user_id=?").bind(encrypted, now + (data.expires_in || 3600), now, accountId, userId).run();
+  }
   return data.access_token;
+}
+async function createMilestoneNotification(userId, accountId, sentCount, env) {
+  if (sentCount < MILESTONE_STEP || sentCount % MILESTONE_STEP !== 0) return;
+  const account = await env.DB.prepare("SELECT email FROM gmail_accounts WHERE id=? AND user_id=?").bind(accountId, userId).first()
+    || await env.DB.prepare("SELECT email FROM users WHERE id=?").bind(userId).first();
+  const atLimit = sentCount >= ACCOUNT_DAILY_CAP;
+  const title = atLimit ? "500 emails sent from this account" : `${sentCount} emails sent`;
+  const message = atLimit
+    ? `${account?.email || "This Gmail account"} has reached the app's 500-email rolling 24-hour safety cap. Connect another Gmail account and select it manually only if its use complies with Google's limits and policies.`
+    : `${sentCount} successful emails have been sent from ${account?.email || "your Gmail account"} in the last 24 hours.`;
+  await env.DB.prepare("INSERT OR IGNORE INTO notifications(id,user_id,account_id,kind,title,message,threshold_count,is_read,created_at) VALUES(?,?,?,?,?,?,?,0,?)")
+    .bind(crypto.randomUUID(), userId, accountId, "email_milestone", title, message, sentCount, Math.floor(Date.now() / 1000)).run();
 }
 async function handle(request, env) {
   const url = new URL(request.url);
   const redirectUri = url.origin + "/auth/google/callback";
+  const now = Math.floor(Date.now() / 1000);
 
   if (url.pathname === "/api/health") return json({ status: "ok", service: "resend", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB) });
 
   if (url.pathname === "/auth/google") {
     if (!configReady(env)) return json({ error: "Google OAuth is not configured. Add the four Worker secrets and D1 binding." }, 503);
+    const mode = url.searchParams.get("mode") === "connect" ? "connect" : "login";
+    const currentUser = mode === "connect" ? await sessionUser(request, env) : null;
+    if (mode === "connect" && !currentUser) return new Response(null, { status: 302, headers: { Location: "/?login_required=1" } });
     const state = b64url(crypto.getRandomValues(new Uint8Array(24)));
-    const signature = await hmac(state, env.SESSION_SECRET);
+    const targetUserId = currentUser?.id || "-";
+    const signed = [state, mode, targetUserId].join(".");
+    const signature = await hmac(signed, env.SESSION_SECRET);
     const auth = new URL(GOOGLE_AUTH);
     auth.search = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri, response_type: "code", scope: "openid email profile https://www.googleapis.com/auth/gmail.send", access_type: "offline", prompt: "consent select_account", include_granted_scopes: "true", state }).toString();
-    return new Response(null, { status: 302, headers: { Location: auth.toString(), "Set-Cookie": setCookie(STATE_COOKIE, state + "." + signature, 600), "Cache-Control": "no-store" } });
+    return new Response(null, { status: 302, headers: { Location: auth.toString(), "Set-Cookie": setCookie(STATE_COOKIE, signed + "." + signature, 600), "Cache-Control": "no-store" } });
   }
 
   if (url.pathname === "/auth/google/callback") {
@@ -117,26 +168,53 @@ async function handle(request, env) {
     const stateCookie = cookieValue(request, STATE_COOKIE);
     const state = url.searchParams.get("state");
     if (!stateCookie || !state || url.searchParams.has("error")) return new Response("Google sign-in was cancelled or invalid.", { status: 400, headers: { "Set-Cookie": clearCookie(STATE_COOKIE) } });
-    const [stored, sig] = stateCookie.split(".");
-    if (stored !== state || !sig || sig !== await hmac(state, env.SESSION_SECRET)) return new Response("Invalid OAuth state. Please try again.", { status: 400, headers: { "Set-Cookie": clearCookie(STATE_COOKIE) } });
+    const parts = stateCookie.split(".");
+    const storedState = parts[0], mode = parts[1], targetUserId = parts[2], signature = parts[3];
+    const signed = [storedState, mode, targetUserId].join(".");
+    if (storedState !== state || !["login", "connect"].includes(mode) || !signature || !await constantTimeEqual(signature, await hmac(signed, env.SESSION_SECRET))) {
+      return new Response("Invalid OAuth state. Please try again.", { status: 400, headers: { "Set-Cookie": clearCookie(STATE_COOKIE) } });
+    }
     try {
       const token = await exchangeCode(url.searchParams.get("code"), env, redirectUri);
       const infoRes = await fetch(GOOGLE_USERINFO, { headers: { Authorization: "Bearer " + token.access_token } });
       const info = await infoRes.json();
       if (!infoRes.ok || !info.sub || !info.email || info.email_verified !== true) throw new Error("Google did not return a verified email identity.");
-      const now = Math.floor(Date.now() / 1000);
-      const existing = await env.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(info.sub).first();
-      const userId = existing?.id || crypto.randomUUID();
-      await env.DB.prepare("INSERT INTO users(id,google_sub,email,name,picture,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,name=excluded.name,picture=excluded.picture,updated_at=excluded.updated_at").bind(userId, info.sub, info.email, info.name || "", info.picture || "", now, now).run();
-      const old = await env.DB.prepare("SELECT encrypted_refresh_token FROM oauth_tokens WHERE user_id=?").bind(userId).first();
-      const refreshToken = token.refresh_token ? await encrypt(token.refresh_token, env) : old?.encrypted_refresh_token;
+      let userId;
+      if (mode === "connect") {
+        const currentUser = await sessionUser(request, env);
+        if (!currentUser || currentUser.id !== targetUserId) throw new Error("Your workspace session expired. Sign in and connect the account again.");
+        userId = currentUser.id;
+        const owner = await env.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(info.sub).first();
+        if (owner && owner.id !== userId) throw new Error("This Google identity is already the sign-in owner of another workspace.");
+      } else {
+        const existing = await env.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(info.sub).first();
+        userId = existing?.id || crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO users(id,google_sub,email,name,picture,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,name=excluded.name,picture=excluded.picture,updated_at=excluded.updated_at").bind(userId, info.sub, info.email, info.name || "", info.picture || "", now, now).run();
+      }
+      const existingAccount = await env.DB.prepare("SELECT id,user_id,encrypted_refresh_token FROM gmail_accounts WHERE google_sub=?").bind(info.sub).first();
+      if (existingAccount && existingAccount.user_id !== userId) throw new Error("This Gmail account is already connected to another workspace.");
+      const legacy = mode === "login" ? await env.DB.prepare("SELECT encrypted_refresh_token FROM oauth_tokens WHERE user_id=?").bind(userId).first() : null;
+      const refreshToken = token.refresh_token ? await encrypt(token.refresh_token, env) : (existingAccount?.encrypted_refresh_token || legacy?.encrypted_refresh_token);
       if (!refreshToken) throw new Error("Google did not provide offline access. Remove this app from Google Account permissions and reconnect.");
-      await env.DB.prepare("INSERT INTO oauth_tokens(user_id,encrypted_access_token,encrypted_refresh_token,access_expires_at,scope,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_access_token=excluded.encrypted_access_token,encrypted_refresh_token=excluded.encrypted_refresh_token,access_expires_at=excluded.access_expires_at,scope=excluded.scope,updated_at=excluded.updated_at").bind(userId, await encrypt(token.access_token, env), refreshToken, now + (token.expires_in || 3600), token.scope || "", now).run();
-      const session = await saveSession(userId, env);
-      const headers = new Headers({ Location: "/?connected=1", "Cache-Control": "no-store" });
-      headers.append("Set-Cookie", setCookie(COOKIE, session, SESSION_TTL));
-      headers.append("Set-Cookie", clearCookie(STATE_COOKIE));
-      return new Response(null, { status: 302, headers });
+      const accountId = existingAccount?.id || (mode === "login" ? userId : crypto.randomUUID());
+      const accountCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM gmail_accounts WHERE user_id=?").bind(userId).first();
+      const isPrimary = existingAccount ? undefined : ((accountCount?.n || 0) === 0 ? 1 : 0);
+      if (existingAccount) {
+        await env.DB.prepare("UPDATE gmail_accounts SET email=?,name=?,picture=?,encrypted_access_token=?,encrypted_refresh_token=?,access_expires_at=?,scope=?,updated_at=? WHERE id=? AND user_id=?")
+          .bind(info.email, info.name || "", info.picture || "", await encrypt(token.access_token, env), refreshToken, now + (token.expires_in || 3600), token.scope || "", now, accountId, userId).run();
+      } else {
+        await env.DB.prepare("INSERT INTO gmail_accounts(id,user_id,google_sub,email,name,picture,encrypted_access_token,encrypted_refresh_token,access_expires_at,scope,is_primary,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?, ?,?)")
+          .bind(accountId, userId, info.sub, info.email, info.name || "", info.picture || "", await encrypt(token.access_token, env), refreshToken, now + (token.expires_in || 3600), token.scope || "", isPrimary, now, now).run();
+      }
+      if (mode === "login") {
+        await env.DB.prepare("INSERT INTO workspace_settings(user_id,selected_account_id,email_milestone_notifications,updated_at) VALUES(?,?,1,?) ON CONFLICT(user_id) DO NOTHING").bind(userId, accountId, now).run();
+        const session = await saveSession(userId, env);
+        const headers = new Headers({ Location: "/?connected=1", "Cache-Control": "no-store" });
+        headers.append("Set-Cookie", setCookie(COOKIE, session, SESSION_TTL));
+        headers.append("Set-Cookie", clearCookie(STATE_COOKIE));
+        return new Response(null, { status: 302, headers });
+      }
+      return new Response(null, { status: 302, headers: { Location: "/?account_connected=1", "Set-Cookie": clearCookie(STATE_COOKIE), "Cache-Control": "no-store" } });
     } catch (e) {
       return new Response("Google connection failed: " + e.message, { status: 400, headers: { "Set-Cookie": clearCookie(STATE_COOKIE), "Cache-Control": "no-store" } });
     }
@@ -145,7 +223,84 @@ async function handle(request, env) {
   if (url.pathname === "/api/me" && request.method === "GET") {
     const user = await sessionUser(request, env);
     if (!user) return json({ user: null });
-    return json({ user, connected: Boolean(await env.DB.prepare("SELECT user_id FROM oauth_tokens WHERE user_id=?").bind(user.id).first()) });
+    const accounts = await accountRows(user, env);
+    return json({ user, connected: accounts.length > 0, account_count: accounts.length });
+  }
+
+  if (url.pathname === "/api/accounts" && request.method === "GET") {
+    const user = await sessionUser(request, env);
+    if (!user) return json({ error: "Sign in required." }, 401);
+    return json({ accounts: await accountRows(user, env) });
+  }
+
+  if (url.pathname === "/api/accounts/select" && request.method === "POST") {
+    const user = await sessionUser(request, env);
+    if (!user) return json({ error: "Sign in required." }, 401);
+    let body;
+    try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
+    const accountId = String(body.account_id || "");
+    const accounts = await accountRows(user, env);
+    if (!accounts.some(a => a.id === accountId)) return json({ error: "That Gmail account is not connected to this workspace." }, 404);
+    await env.DB.prepare("INSERT INTO workspace_settings(user_id,selected_account_id,email_milestone_notifications,updated_at) VALUES(?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET selected_account_id=excluded.selected_account_id,updated_at=excluded.updated_at").bind(user.id, accountId, now).run();
+    return json({ ok: true, selected_account_id: accountId });
+  }
+
+  if (url.pathname === "/api/accounts/disconnect" && request.method === "POST") {
+    const user = await sessionUser(request, env);
+    if (!user) return json({ error: "Sign in required." }, 401);
+    let body;
+    try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
+    const accountId = String(body.account_id || "");
+    const accounts = await accountRows(user, env);
+    if (!accounts.some(a => a.id === accountId)) return json({ error: "Account not found." }, 404);
+    if (accounts.length <= 1) return json({ error: "Connect another Gmail account before disconnecting your only sending account." }, 409);
+    if (accountId === user.id) await env.DB.prepare("DELETE FROM oauth_tokens WHERE user_id=?").bind(user.id).run();
+    else await env.DB.prepare("DELETE FROM gmail_accounts WHERE id=? AND user_id=?").bind(accountId, user.id).run();
+    const remaining = await accountRows(user, env);
+    const settings = await env.DB.prepare("SELECT selected_account_id FROM workspace_settings WHERE user_id=?").bind(user.id).first();
+    if (settings?.selected_account_id === accountId) {
+      await env.DB.prepare("UPDATE workspace_settings SET selected_account_id=?,updated_at=? WHERE user_id=?").bind(remaining[0].id, now, user.id).run();
+    }
+    return json({ ok: true, accounts: remaining });
+  }
+
+  if (url.pathname === "/api/settings" && request.method === "GET") {
+    const user = await sessionUser(request, env);
+    if (!user) return json({ error: "Sign in required." }, 401);
+    const settings = await env.DB.prepare("SELECT selected_account_id,email_milestone_notifications FROM workspace_settings WHERE user_id=?").bind(user.id).first();
+    return json({ settings: settings || { selected_account_id: null, email_milestone_notifications: 1 } });
+  }
+
+  if (url.pathname === "/api/settings" && request.method === "POST") {
+    const user = await sessionUser(request, env);
+    if (!user) return json({ error: "Sign in required." }, 401);
+    let body;
+    try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
+    const accounts = await accountRows(user, env);
+    const selected = body.selected_account_id === undefined ? null : String(body.selected_account_id);
+    if (selected && !accounts.some(a => a.id === selected)) return json({ error: "Selected Gmail account is not connected." }, 400);
+    const notify = body.email_milestone_notifications === false ? 0 : 1;
+    await env.DB.prepare("INSERT INTO workspace_settings(user_id,selected_account_id,email_milestone_notifications,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET selected_account_id=COALESCE(excluded.selected_account_id,workspace_settings.selected_account_id),email_milestone_notifications=excluded.email_milestone_notifications,updated_at=excluded.updated_at")
+      .bind(user.id, selected, notify, now).run();
+    return json({ ok: true });
+  }
+
+  if (url.pathname === "/api/notifications" && request.method === "GET") {
+    const user = await sessionUser(request, env);
+    if (!user) return json({ error: "Sign in required." }, 401);
+    const rows = await env.DB.prepare("SELECT id,account_id,kind,title,message,threshold_count,is_read,created_at FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 50").bind(user.id).all();
+    const unread = await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id=? AND is_read=0").bind(user.id).first();
+    return json({ notifications: rows.results || [], unread: unread?.n || 0 });
+  }
+
+  if (url.pathname === "/api/notifications/read" && request.method === "POST") {
+    const user = await sessionUser(request, env);
+    if (!user) return json({ error: "Sign in required." }, 401);
+    let body = {};
+    try { body = await request.json(); } catch {}
+    if (body.id) await env.DB.prepare("UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?").bind(String(body.id), user.id).run();
+    else await env.DB.prepare("UPDATE notifications SET is_read=1 WHERE user_id=?").bind(user.id).run();
+    return json({ ok: true });
   }
 
   if (url.pathname === "/api/logout" && request.method === "POST") {
@@ -157,7 +312,7 @@ async function handle(request, env) {
   if (url.pathname === "/api/logs" && request.method === "GET") {
     const user = await sessionUser(request, env);
     if (!user) return json({ error: "Sign in required." }, 401);
-    const rows = await env.DB.prepare("SELECT id,recipient,subject,status,error,created_at FROM email_logs WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(user.id).all();
+    const rows = await env.DB.prepare("SELECT l.id,l.recipient,l.subject,l.status,l.error,l.created_at,l.account_id,COALESCE(a.email,u.email) AS from_email FROM email_logs l LEFT JOIN gmail_accounts a ON a.id=l.account_id AND a.user_id=l.user_id LEFT JOIN users u ON u.id=l.user_id WHERE l.user_id=? ORDER BY l.created_at DESC LIMIT 100").bind(user.id).all();
     return json({ logs: rows.results || [] });
   }
 
@@ -170,21 +325,32 @@ async function handle(request, env) {
     const subject = String(body.subject || "").trim();
     const message = String(body.body || "").trim();
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || /[\r\n]/.test(to) || !subject || /[\r\n]/.test(subject) || !message || subject.length > 200 || message.length > 20000) return json({ error: "Enter a valid recipient, subject (max 200 chars) and message (max 20,000 chars)." }, 400);
-    const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND created_at>? AND status='sent'").bind(user.id, Math.floor(Date.now()/1000)-86400).first();
-    if ((recent?.n || 0) >= 500) return json({ error: "Daily Gmail sending limit reached for this workspace." }, 429);
+    const accounts = await accountRows(user, env);
+    const settings = await env.DB.prepare("SELECT selected_account_id FROM workspace_settings WHERE user_id=?").bind(user.id).first();
+    const accountId = String(body.account_id || settings?.selected_account_id || accounts.find(a => a.is_primary)?.id || accounts[0]?.id || "");
+    const account = accounts.find(a => a.id === accountId);
+    if (!account) return json({ error: "Connect and select a Gmail account first.", connect_account: true }, 409);
+    const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now - 86400).first();
+    const sentCount = recent?.n || 0;
+    if (sentCount >= ACCOUNT_DAILY_CAP) {
+      return json({ error: "This Gmail account reached the app's 500-email rolling 24-hour safety cap. Connect another account and select it manually if its use is permitted by Google.", code: "ACCOUNT_LIMIT_REACHED", connect_account: true, account_id: accountId, sent_24h: sentCount, limit: ACCOUNT_DAILY_CAP }, 429);
+    }
     const id = crypto.randomUUID();
-    const now = Math.floor(Date.now()/1000);
     try {
-      const access = await accessTokenFor(user.id, env);
+      const access = await accessTokenFor(accountId, user.id, env);
       const mime = "To: " + to + "\r\nSubject: " + subject + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + message;
       const raw = b64url(new TextEncoder().encode(mime));
       const sent = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" }, body: JSON.stringify({ raw }) });
       const result = await sent.json();
       if (!sent.ok) throw new Error(result.error?.message || "Gmail send failed.");
-      await env.DB.prepare("INSERT INTO email_logs(id,user_id,recipient,subject,status,provider_message_id,error,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(id,user.id,to,subject,"sent",result.id || null,null,now).run();
-      return json({ ok: true, id, provider_message_id: result.id || null });
+      await env.DB.prepare("INSERT INTO email_logs(id,user_id,recipient,subject,status,provider_message_id,error,created_at,account_id) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,user.id,to,subject,"sent",result.id || null,null,now,accountId).run();
+      const after = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now - 86400).first();
+      const count = after?.n || sentCount + 1;
+      const prefs = await env.DB.prepare("SELECT email_milestone_notifications FROM workspace_settings WHERE user_id=?").bind(user.id).first();
+      if (prefs?.email_milestone_notifications !== 0) await createMilestoneNotification(user.id, accountId, count, env);
+      return json({ ok: true, id, provider_message_id: result.id || null, account_id: accountId, sent_24h: count, limit: ACCOUNT_DAILY_CAP, milestone: count >= MILESTONE_STEP && count % MILESTONE_STEP === 0 ? count : null, connect_account: count >= ACCOUNT_DAILY_CAP });
     } catch (e) {
-      await env.DB.prepare("INSERT INTO email_logs(id,user_id,recipient,subject,status,provider_message_id,error,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(id,user.id,to,subject,"failed",null,e.message.slice(0,500),now).run();
+      await env.DB.prepare("INSERT INTO email_logs(id,user_id,recipient,subject,status,provider_message_id,error,created_at,account_id) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,user.id,to,subject,"failed",null,e.message.slice(0,500),now,accountId).run();
       return json({ error: e.message }, 502);
     }
   }
@@ -195,7 +361,7 @@ async function handle(request, env) {
 export default { async fetch(request, env) {
   try { return await handle(request, env); }
   catch (error) {
-    console.error("request_failed", { message: error?.message || "unknown" });
+    console.error("request_failed", { message: error?.message || "unknown", path: new URL(request.url).pathname });
     return json({ error: "Internal server error." }, 500);
   }
 } };
