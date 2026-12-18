@@ -69,3 +69,13 @@ test("legal pages are separate and linked", () => {
   assert.match(privacy, /Privacy Policy/);
   assert.match(privacy, /Gmail authorization/);
 });
+
+test("premium motion and optional sound controls are present", () => {
+  assert.match(html, /Premium depth layer/);
+  assert.match(html, /soundButton/);
+  assert.match(html, /prefers-reduced-motion/);
+  assert.match(html, /playInterfaceSound/);
+  assert.match(login, /Premium 3D sign-in treatment/);
+  assert.match(login, /Sound effects: /);
+  assert.match(login, /prefers-reduced-motion/);
+});
