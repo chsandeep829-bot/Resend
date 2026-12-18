@@ -42,8 +42,8 @@ test("dashboard and login use an embedded Sendvanta logo and dashboard has a wor
   assert.match(html, /src="data:image\\/jpeg;base64,/);
   assert.match(login, /src="data:image\\/jpeg;base64,/);
   assert.match(html, /id="logoutButton"[^>]*aria-label="Sign out"/);
-  assert.match(html, /\\$\\('logoutButton'\\)\\?\\.addEventListener\\('click',logout\\)/);
-  assert.match(html, /async function logout\\(\\).*api\\('\\/api\\/logout'/);
+  assert.match(html, /\$\('logoutButton'\)\?\.addEventListener\('click',logout\)/);
+  assert.match(html, /async function logout\(\).*api\('\/api\/logout'/);
 });
 
 test("dashboard exposes the Sendvanta Ocean Blue navigation and account controls", () => {
