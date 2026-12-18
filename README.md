@@ -1,26 +1,17 @@
-# Resend starter — Gmail API edition
+# Resend-style email API
 
-A starter dashboard with Google OAuth and a **Send test email** button. It uses the Gmail API `users.messages.send` endpoint; no SMTP credentials are needed.
+A Cloudflare Workers + Workers Static Assets application. The dashboard UI is served from `public/`; API requests are handled by `worker.js`.
 
-## Google OAuth setup
+## Current status
+- Dashboard shell and navigation
+- Worker health endpoint
+- Email sending endpoint returns a safe setup-required response until Gmail OAuth, persistent token storage, and database-backed authentication are configured
+- API keys, logs, domains, templates, and contacts are UI scaffolding only at this stage
 
-1. Enable the Gmail API in the same Google Cloud project.
-2. Configure the OAuth consent screen as External and add the Google account you will connect as a test user while publishing status is Testing.
-3. Create an OAuth Client ID of type **Web application**.
-4. Add this exact Authorized redirect URI for local development: `http://localhost:3000/auth/google/callback`.
-5. Set the following server environment variables (never commit them):
+## Deploy
+This repository is configured for Wrangler with `wrangler.jsonc`. Configure D1 bindings and Worker secrets before enabling OAuth or sending email. Never commit OAuth client secrets, session secrets, refresh tokens, or API keys.
 
-```env
-PORT=3000
-GOOGLE_CLIENT_ID=your-client-id
-GOOGLE_CLIENT_SECRET=your-client-secret
-GOOGLE_REDIRECT_URI=http://localhost:3000/auth/google/callback
-SESSION_SECRET=replace-with-a-long-random-secret
-```
-
-6. Run `npm install`, then `npm run dev`, open `http://localhost:3000`, and choose **Connect Gmail**.
-7. Authorize the Google account, then enter a recipient and click **Send test email**.
-
-The app requests only the `gmail.send` scope. OAuth tokens are held in the server-side session. The default Express memory session store is for local testing only; production needs a persistent session store, HTTPS, secure secret management, account-level access controls, quotas, audit logs, abuse prevention, and a verified domain. For production hosting, add that host's exact HTTPS callback URL to Google Cloud and set `GOOGLE_REDIRECT_URI` to match it.
-
-Never share or commit the OAuth client secret, access tokens, refresh tokens, or session secret. Do not send passwords to users; use short-lived, single-use reset links or OTPs.
+## Required production configuration
+- Google OAuth redirect URI: `https://resend.s-d.us.ci/auth/google/callback`
+- Worker secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, and a token-encryption key
+- D1 database for users, encrypted provider tokens, sessions, API-key hashes, email logs, and usage counters
