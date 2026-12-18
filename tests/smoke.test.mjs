@@ -85,3 +85,24 @@ test("login page remains directly accessible even with an existing session", () 
   assert.doesNotMatch(route, /sessionUser\(request, env\).*Location: "\/"/s);
   assert.match(worker, /url\.pathname === "\/" && !\(await sessionUser\(request, env\)\)/);
 });
+
+
+test("Sendvanta developer and workspace tools are backed by Worker APIs", () => {
+  for (const route of ["/api/keys", "/api/domains", "/api/templates", "/api/contacts", "/v1/emails"]) assert.ok(worker.includes(route), "missing route " + route);
+  assert.match(worker, /key_hash/);
+  assert.match(worker, /revoked_at/);
+  assert.match(worker, /sendvanta-verification=/);
+  assert.match(worker, /consent_status/);
+  assert.match(html, /id="apiKeyName"/);
+  assert.match(html, /id="senderDomain"/);
+  assert.match(html, /id="templateName"/);
+  assert.match(html, /id="contactEmail"/);
+  assert.match(html, /info@s-d\.us\.ci/);
+});
+test("new product migration is additive and deployed before Worker code", async () => {
+  const migration = await readFile(new URL("../migrations/0003_api_domains_templates_contacts.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS api_keys/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS sender_domains/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS email_templates/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS contacts/);
+});
