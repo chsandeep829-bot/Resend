@@ -82,6 +82,30 @@ body{background:radial-gradient(ellipse at 12% 0%,rgba(0,157,224,.23),transparen
 @media(prefers-reduced-motion:no-preference){.card{transition:transform .22s ease,box-shadow .22s ease}.card:hover{transform:translateY(-2px);box-shadow:0 18px 40px rgba(0,10,25,.38)}}
 @media(max-width:560px){body{background-attachment:scroll}}
 
+
+/* Premium depth layer: layered light, perspective surfaces and motion */
+body{isolation:isolate;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.24;background-image:linear-gradient(rgba(92,210,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(92,210,255,.08) 1px,transparent 1px);background-size:54px 54px;mask-image:linear-gradient(to bottom,black,transparent 82%)}
+body:after{content:"";position:fixed;width:520px;height:520px;right:-210px;top:18%;z-index:-1;pointer-events:none;border-radius:50%;background:radial-gradient(circle,rgba(21,174,235,.16),rgba(21,174,235,0) 68%);filter:blur(12px);animation:ambientDrift 13s ease-in-out infinite alternate}
+.topbar{backdrop-filter:blur(18px);background:linear-gradient(110deg,rgba(4,16,30,.94),rgba(8,43,73,.92) 62%,rgba(7,91,145,.9));}
+.main{perspective:1400px}
+.heading h1{text-shadow:0 8px 32px rgba(35,177,231,.2)}
+.card{position:relative;overflow:hidden;transform-style:preserve-3d;transition:transform .28s cubic-bezier(.2,.75,.2,1),box-shadow .28s,border-color .28s}
+.card:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(120deg,rgba(255,255,255,.66),transparent 22%,transparent 72%,rgba(44,190,244,.12));opacity:.58}
+.card:after{content:"";position:absolute;top:-65%;left:-45%;width:44%;height:220%;pointer-events:none;transform:rotate(25deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.24),transparent);transition:left .75s ease}
+.card:hover:after{left:125%}
+.card:hover{transform:translateY(-5px) rotateX(1deg);box-shadow:0 24px 52px rgba(0,8,22,.42),0 0 0 1px rgba(92,220,255,.18),inset 0 1px rgba(255,255,255,.9)}
+.notice{position:relative;overflow:hidden;transform:translateZ(0);box-shadow:0 20px 48px rgba(0,0,0,.32),inset 0 1px rgba(255,255,255,.12)}
+.notice:after{content:"";position:absolute;width:250px;height:250px;right:-100px;top:-150px;border-radius:50%;border:1px solid rgba(125,229,255,.25);box-shadow:0 0 0 22px rgba(125,229,255,.035),0 0 0 48px rgba(125,229,255,.025)}
+.btn,.iconbtn{transition:transform .2s ease,box-shadow .2s ease,filter .2s ease}
+.btn:hover,.iconbtn:hover{transform:translateY(-2px);filter:brightness(1.06);box-shadow:0 12px 26px rgba(0,12,28,.28),0 0 18px rgba(55,193,240,.18)}
+.btn:active,.iconbtn:active{transform:translateY(1px) scale(.98)}
+.sound-button{height:34px;padding:0 11px;border:1px solid #1b83b4;border-radius:10px;background:linear-gradient(145deg,#0a2a45,#061321);color:#a9eaff;font-size:10px;font-weight:800;letter-spacing:.04em;cursor:pointer}
+.sound-button[aria-pressed="true"]{border-color:#55d8ff;box-shadow:0 0 18px rgba(40,194,244,.25);color:#eafaff}
+@keyframes ambientDrift{from{transform:translate3d(0,-20px,0) scale(.92)}to{transform:translate3d(-35px,35px,0) scale(1.12)}}
+@media(max-width:560px){.card:hover{transform:none}.sound-button{padding:0 8px}}
+@media(prefers-reduced-motion:reduce){body:after{animation:none}.card,.btn,.iconbtn{transition:none!important}.card:hover,.btn:hover,.iconbtn:hover{transform:none}}
+
 </style>
 </head>
 <body>
@@ -89,7 +113,7 @@ body{background:radial-gradient(ellipse at 12% 0%,rgba(0,157,224,.23),transparen
 <header class="topbar">
   <div class="brand"><div class="brandmark">S</div><span>Sendvanta</span></div>
   <div class="top-actions">
-    <span class="topstatus" id="connectionStatus">CHECKING CONNECTION</span>
+    <span class="topstatus" id="connectionStatus">CHECKING CONNECTION</span><button class="sound-button" id="soundButton" type="button" aria-pressed="false" title="Toggle optional interface sound effects">♪ SOUND OFF</button>
     <button class="iconbtn" id="notificationButton" aria-label="Notifications" aria-expanded="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span class="bellcount" id="notificationCount" hidden>0</span></button>
     <button class="iconbtn" id="menuButton" aria-label="Open navigation menu" aria-expanded="false"><span class="hamb" aria-hidden="true"><i></i><i></i><i></i></span></button>
   </div>
@@ -189,6 +213,24 @@ if($('footerYear'))$('footerYear').textContent=new Date().getFullYear();
 let accounts=[],notifications=[],settings={selected_account_id:null,email_milestone_notifications:1},toastTimer;
 function toast(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),4500)}
 async function api(path,options={}){const response=await fetch(path,{credentials:'same-origin',...options,headers:{...(options.headers||{}),...(options.body?{'content-type':'application/json'}:{})}});let data={};try{data=await response.json()}catch{}if(!response.ok){const error=new Error(data.error||'Request failed.');error.status=response.status;error.data=data;throw error}return data}
+
+let soundEnabled=false;
+function playInterfaceSound(kind="tap"){
+ if(!soundEnabled)return;
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)return;
+  const ctx=new AudioCtx(),osc=ctx.createOscillator(),gain=ctx.createGain();
+  const tones=kind==="success"?[523.25,783.99]:kind==="error"?[220,164.81]:[440,587.33];
+  osc.type="sine";osc.frequency.setValueAtTime(tones[0],ctx.currentTime);osc.frequency.setValueAtTime(tones[1],ctx.currentTime+.075);
+  gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(kind==="tap"?.018:.035,ctx.currentTime+.012);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.19);
+  osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.2);osc.onended=()=>ctx.close();
+ }catch{}
+}
+const soundButton=$("soundButton");
+try{soundEnabled=localStorage.getItem("sendvanta_sound")==="on"}catch{}
+if(soundButton){soundButton.setAttribute("aria-pressed",String(soundEnabled));soundButton.textContent=soundEnabled?"♫ SOUND ON":"♪ SOUND OFF";soundButton.addEventListener("click",()=>{soundEnabled=!soundEnabled;try{localStorage.setItem("sendvanta_sound",soundEnabled?"on":"off")}catch{}soundButton.setAttribute("aria-pressed",String(soundEnabled));soundButton.textContent=soundEnabled?"♫ SOUND ON":"♪ SOUND OFF";playInterfaceSound("success")})}
+document.addEventListener("click",event=>{const control=event.target.closest("button,a");if(control&&!control.disabled&&control.id!=="soundButton")playInterfaceSound("tap")});
+
 function go(page){document.querySelectorAll('.page').forEach(el=>el.classList.toggle('show',el.id===page));document.querySelectorAll('#menuPanel [data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===page));$('menuPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded','false');$('notificationPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded','false');}
 $('menuButton').addEventListener('click',()=>{const open=$('menuPanel').classList.toggle('open');$('notificationPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded',String(open));$('notificationButton').setAttribute('aria-expanded','false')});
 $('notificationButton').addEventListener('click',()=>{const open=$('notificationPanel').classList.toggle('open');$('menuPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded',String(open));$('menuButton').setAttribute('aria-expanded','false')});
@@ -246,12 +288,13 @@ async function sendEmail(){
  const button=$('sendButton');button.disabled=true;button.textContent='Sending…';
  try{
   const d=await api('/api/test-email',{method:'POST',body:JSON.stringify({to,subject,body,account_id})});
-  toast(d.milestone?'Milestone reached: '+d.milestone+' successful emails.': 'Email sent successfully.');
+  toast(d.milestone?'Milestone reached: '+d.milestone+' successful emails.': 'Email sent successfully.');playInterfaceSound('success');
   $('body').value='';await loadWorkspace();
   if(d.connect_account){$('limitNotice').hidden=false;go('emails')}
  }catch(e){
   if(e.data?.code==='ACCOUNT_LIMIT_REACHED'){$('limitNotice').hidden=false;toast('This mailbox reached 500. Connect another Gmail account and select it manually.');go('emails')}
   else toast(e.message);
+  playInterfaceSound('error');
   await loadWorkspace();
  }finally{button.disabled=false;button.textContent='Send email ↗'}
 }
