@@ -67,7 +67,7 @@ async function decrypt(value, env) {
   return new TextDecoder().decode(plain);
 }
 function configReady(env) {
-  return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.SESSION_SECRET && env.TOKEN_ENCRYPTION_KEY && env.DB);
+  return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.SESSION_SECRET && /^[0-9a-f]{64}$/i.test(env.TOKEN_ENCRYPTION_KEY || "") && env.DB);
 }
 async function sessionUser(request, env) {
   const raw = cookieValue(request, COOKIE);
@@ -200,7 +200,8 @@ async function handle(request, env) {
       const ownerIdentity = await env.DB.prepare("SELECT google_sub FROM users WHERE id=?").bind(userId).first();
       const accountId = existingAccount?.id || (mode === "login" || ownerIdentity?.google_sub === info.sub ? userId : crypto.randomUUID());
       const accountCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM gmail_accounts WHERE user_id=?").bind(userId).first();
-      const isPrimary = existingAccount ? undefined : ((accountCount?.n || 0) === 0 ? 1 : 0);
+      const legacyPrimary = await env.DB.prepare("SELECT user_id FROM oauth_tokens WHERE user_id=?").bind(userId).first();
+      const isPrimary = existingAccount ? undefined : ((mode === "login" || (!(accountCount?.n || 0) && !legacyPrimary)) ? 1 : 0);
       if (existingAccount) {
         await env.DB.prepare("UPDATE gmail_accounts SET email=?,name=?,picture=?,encrypted_access_token=?,encrypted_refresh_token=?,access_expires_at=?,scope=?,updated_at=? WHERE id=? AND user_id=?")
           .bind(info.email, info.name || "", info.picture || "", await encrypt(token.access_token, env), refreshToken, now + (token.expires_in || 3600), token.scope || "", now, accountId, userId).run();
