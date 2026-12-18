@@ -395,8 +395,8 @@ function getTemplateVariableKeys(template,kind){
  if(kind==='system'){
   try{const declared=JSON.parse(template.variables_json||'[]');if(Array.isArray(declared))declared.forEach(k=>{if(typeof k==='string'&&/^[a-zA-Z0-9_]+$/.test(k))keys.add(k)})}catch{}
  }
- const source=[template.subject||'',template.text_body||template.body||''].join('\\n');
- for(const match of source.matchAll(/{{\\s*([a-zA-Z0-9_]+)\\s*}}/g))keys.add(match[1]);
+ const source=[template.subject||'',template.text_body||template.body||''].join('\n');
+ for(const match of source.matchAll(/{{\s*([a-zA-Z0-9_]+)\s*}}/g))keys.add(match[1]);
  return [...keys];
 }
 function populateTemplateVariables(template,kind){
