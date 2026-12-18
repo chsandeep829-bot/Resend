@@ -158,6 +158,8 @@ test("email/password auth uses verified email, secure password hashes and reset 
   assert.match(worker, /PBKDF2/);
   assert.match(worker, /PASSWORD_ITERATIONS = 310000/);
   assert.match(worker, /password_reset_tokens/);
+  assert.match(worker, /"reset-ip:" \+ await sha256\(ip\), 5, 300/);
+  assert.match(worker, /"reset-email:" \+ await sha256\(email\), 5, 300/);
   assert.match(worker, /email_verifications/);
   assert.match(worker, /auth_rate_limits/);
   assert.match(worker, /SENDVANTA_API_KEY/);
