@@ -9,11 +9,15 @@ const htmlPath = new URL("../public/index.html", import.meta.url);
 const loginPath = new URL("../public/login.html", import.meta.url);
 const termsPath = new URL("../public/terms.html", import.meta.url);
 const privacyPath = new URL("../public/privacy.html", import.meta.url);
+const resetPath = new URL("../public/reset-password.html", import.meta.url);
+const verifyPath = new URL("../public/verify-email.html", import.meta.url);
 const worker = await readFile(workerPath, "utf8");
 const html = await readFile(htmlPath, "utf8");
 const login = await readFile(loginPath, "utf8");
 const terms = await readFile(termsPath, "utf8");
 const privacy = await readFile(privacyPath, "utf8");
+const reset = await readFile(resetPath, "utf8");
+const verify = await readFile(verifyPath, "utf8");
 
 test("Cloudflare Worker JavaScript parses", () => {
   const result = spawnSync(process.execPath, ["--check", workerPath], { encoding: "utf8" });
@@ -88,16 +92,33 @@ test("login page remains directly accessible even with an existing session", () 
 
 
 test("Sendvanta developer and workspace tools are backed by Worker APIs", () => {
-  for (const route of ["/api/keys", "/api/domains", "/api/templates", "/api/contacts", "/v1/emails"]) assert.ok(worker.includes(route), "missing route " + route);
+  for (const route of ["/api/keys", "/api/templates", "/api/contacts", "/v1/emails"]) assert.ok(worker.includes(route), "missing route " + route);
   assert.match(worker, /key_hash/);
   assert.match(worker, /revoked_at/);
-  assert.match(worker, /sendvanta-verification=/);
   assert.match(worker, /consent_status/);
   assert.match(html, /id="apiKeyName"/);
-  assert.match(html, /id="senderDomain"/);
-  assert.match(html, /id="templateName"/);
-  assert.match(html, /id="contactEmail"/);
-  assert.match(html, /info@s-d\.us\.ci/);
+  assert.doesNotMatch(html, /data-page="domains"|id="domains"|senderDomain/);
+  assert.doesNotMatch(worker, /url\.pathname === "\/api\/domains"/);
+  assert.match(html, /authorized Gmail alias/i);
+});
+test("email/password auth uses verified email, secure password hashes and reset tokens", () => {
+  for (const route of ["/api/auth/register", "/api/auth/login", "/api/auth/verify-email", "/api/auth/forgot-password", "/api/auth/reset-password"]) assert.ok(worker.includes(route), "missing route " + route);
+  assert.match(worker, /PBKDF2/);
+  assert.match(worker, /PASSWORD_ITERATIONS = 310000/);
+  assert.match(worker, /password_reset_tokens/);
+  assert.match(worker, /email_verifications/);
+  assert.match(worker, /auth_rate_limits/);
+  assert.match(worker, /RESEND_API_KEY/);
+  assert.match(login, /id="email-login"/);
+  assert.match(login, /id="create-account"/);
+  assert.match(login, /id="forgot-password"/);
+  assert.match(login, /id="remember-me"/);
+  assert.match(reset, /\/api\/auth\/reset-password/);
+  assert.match(verify, /\/api\/auth\/verify-email/);
+  for (const page of [reset, verify]) {
+    const scripts = [...page.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+    for (const script of scripts) assert.doesNotThrow(() => new Function(script[1]));
+  }
 });
 test("new product migration is additive and deployed before Worker code", async () => {
   const migration = await readFile(new URL("../migrations/0003_api_domains_templates_contacts.sql", import.meta.url), "utf8");
