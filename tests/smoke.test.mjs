@@ -134,6 +134,6 @@ test("product and authentication migrations are additive and run before Worker d
   assert.match(verifyMigration, /CREATE TABLE IF NOT EXISTS email_verifications/);
   assert.match(workflow, /0004_email_password_auth\.sql/);
   assert.match(workflow, /0005_email_verification\.sql/);
-  assert.match(workflow, /RESEND_API_KEY: \\$\{\\{ secrets\\.RESEND_API_KEY \\}\\}/);
-  assert.match(workflow, /RESEND_FROM_EMAIL: \\$\{\\{ vars\\.RESEND_FROM_EMAIL \\}\\}/);
+  assert.ok(workflow.includes("RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}"));
+  assert.ok(workflow.includes("RESEND_FROM_EMAIL: ${{ vars.RESEND_FROM_EMAIL }}"));
 });
