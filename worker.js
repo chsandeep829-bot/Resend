@@ -98,7 +98,10 @@ function renderSystemEmailTemplate(source, variables, html = false) {
 }
 async function sendSystemEmail(templateKey, email, variables, env) {
   if (!env.SENDVANTA_API_KEY) throw new Error("Sendvanta API key is not configured.");
-  const response = await fetch(new URL("/v1/emails", env.APP_BASE_URL || "https://sendvanta.s-d.us.ci"), {
+  // Invoke the same public Sendvanta API route inside this Worker. This avoids
+  // a fragile HTTP loopback through the production hostname while preserving
+  // API-key authentication, template rendering, mailbox selection and Gmail send.
+  const internalRequest = new Request(new URL("/v1/emails", env.APP_BASE_URL || "https://sendvanta.s-d.us.ci"), {
     method: "POST",
     headers: {
       Authorization: "Bearer " + env.SENDVANTA_API_KEY,
@@ -110,6 +113,7 @@ async function sendSystemEmail(templateKey, email, variables, env) {
       variables
     })
   });
+  const response = await handle(internalRequest, env);
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || "Sendvanta could not deliver the transactional email.");
   return result;
