@@ -204,3 +204,14 @@ test("product and authentication migrations are additive and run before Worker d
   assert.ok(workflow.includes("SENDVANTA_API_KEY: ${{ secrets.SENDVANTA_API_KEY }}"));
   assert.ok(workflow.includes("upload_secret SENDVANTA_API_KEY"));
 });
+
+test("tap bubble and sound feedback are enabled across public pages", async () => {
+  for (const path of ["index.html","login.html","reset-password.html","verify-email.html","terms.html","privacy.html"]) {
+    const page = await readFile(new URL("../public/" + path, import.meta.url), "utf8");
+    assert.match(page, /tap-bubble/);
+    assert.match(page, /pointerdown/);
+    assert.match(page, /AudioContext/);
+  }
+  const dashboard = await readFile(htmlPath, "utf8");
+  assert.match(dashboard, /localStorage.getItem\("sendvanta_sound"\)!=="off"/);
+});
