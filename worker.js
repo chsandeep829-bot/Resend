@@ -188,7 +188,6 @@ async function handle(request, env) {
   }
 
   if (url.pathname === "/login") {
-    if (await sessionUser(request, env)) return new Response(null, { status: 302, headers: { Location: "/" } });
     const asset = await env.ASSETS.fetch(new Request(new URL("/login.html", url)));
     const html = (await asset.text()).replaceAll("__TURNSTILE_SITE_KEY__", env.TURNSTILE_SITE_KEY || "");
     return new Response(html, { status: asset.status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
