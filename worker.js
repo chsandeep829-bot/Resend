@@ -539,38 +539,6 @@ async function handle(request, env) {
     return json({ok:true});
   }
 
-  if (url.pathname === "/api/domains" && request.method === "GET") {
-    const user=await sessionUser(request,env); if(!user)return json({error:"Sign in required."},401);
-    const rows=await env.DB.prepare("SELECT id,domain,verification_token,verified_at,created_at FROM sender_domains WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all();
-    return json({domains:rows.results||[]});
-  }
-  if (url.pathname === "/api/domains" && request.method === "POST") {
-    const user=await sessionUser(request,env); if(!user)return json({error:"Sign in required."},401);
-    let body; try{body=await request.json()}catch{return json({error:"Invalid JSON body."},400)}
-    const domain=String(body.domain||"").trim().toLowerCase().replace(/\.$/,"");
-    if(domain.length>253||! /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))return json({error:"Enter a valid domain name, e.g. s-d.us.ci."},400);
-    const existing=await env.DB.prepare("SELECT id,domain,verification_token,verified_at,created_at FROM sender_domains WHERE user_id=? AND domain=?").bind(user.id,domain).first();
-    if(existing)return json({domain:existing});
-    const row={id:crypto.randomUUID(),domain,verification_token:"sv-domain-"+b64url(crypto.getRandomValues(new Uint8Array(24))),verified_at:null,created_at:now};
-    await env.DB.prepare("INSERT INTO sender_domains(id,user_id,domain,verification_token,created_at) VALUES(?,?,?,?,?)").bind(row.id,user.id,domain,row.verification_token,now).run();
-    return json({domain:row},201);
-  }
-  if (url.pathname.match(/^\/api\/domains\/[^/]+\/verify$/) && request.method === "POST") {
-    const user=await sessionUser(request,env); if(!user)return json({error:"Sign in required."},401);
-    const id=url.pathname.split("/")[3];
-    const row=await env.DB.prepare("SELECT id,domain,verification_token,verified_at FROM sender_domains WHERE id=? AND user_id=?").bind(id,user.id).first();
-    if(!row)return json({error:"Domain not found."},404);
-    const host="_sendvanta."+row.domain;
-    try{
-      const dns=await fetch("https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(host)+"&type=TXT",{headers:{accept:"application/dns-json"}});
-      const data=await dns.json();
-      const found=(data.Answer||[]).some(a=>String(a.data||"").replace(/^"|"$/g,"").replace(/""/g,"").includes("sendvanta-verification="+row.verification_token));
-      if(!found)return json({verified:false,record:{type:"TXT",host,value:"sendvanta-verification="+row.verification_token},error:"DNS TXT record was not found yet. Add the record, wait for DNS propagation and retry."},200);
-      await env.DB.prepare("UPDATE sender_domains SET verified_at=? WHERE id=? AND user_id=?").bind(now,id,user.id).run();
-      return json({verified:true,verified_at:now});
-    }catch{return json({error:"DNS lookup failed. Try again shortly."},502)}
-  }
-
   if (url.pathname === "/api/templates" && request.method === "GET") {
     const user=await sessionUser(request,env);if(!user)return json({error:"Sign in required."},401);
     const rows=await env.DB.prepare("SELECT id,name,subject,body,created_at,updated_at FROM email_templates WHERE user_id=? ORDER BY updated_at DESC").bind(user.id).all();
@@ -621,10 +589,7 @@ async function handle(request, env) {
     let fromEmail=null;
     if(body.from){
       fromEmail=String(body.from).trim().toLowerCase();
-      const match=fromEmail.match(/^[^\s@<>]+@([^\s@<>]+)$/);
-      if(!match)return json({error:"Invalid from address."},400);
-      const domain=await env.DB.prepare("SELECT id FROM sender_domains WHERE user_id=? AND domain=? AND verified_at IS NOT NULL").bind(user.id,match[1]).first();
-      if(!domain)return json({error:"Verify the sender domain before using this From address."},403);
+      if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(fromEmail))return json({error:"Invalid from address."},400);
     }
     try{return json({data:await sendGmailMessage({user,accountId,to,subject,message,fromEmail},env,now)},200)}
     catch(e){return json({error:e.message,code:e.code||"SEND_FAILED"},e.code==="ACCOUNT_LIMIT_REACHED"?429:502)}
@@ -658,12 +623,7 @@ async function handle(request, env) {
     const account = accounts.find(a => a.id === accountId);
     if (!account) return json({ error: "Connect and select a Gmail account first.", connect_account: true }, 409);
     const fromEmail = String(body.from_email || "").trim().toLowerCase();
-    if (fromEmail) {
-      const match = fromEmail.match(/^[^\\s@<>]+@([^\\s@<>]+)$/);
-      if (!match) return json({ error: "Enter a valid From email address." }, 400);
-      const verified = await env.DB.prepare("SELECT id FROM sender_domains WHERE user_id=? AND domain=? AND verified_at IS NOT NULL").bind(user.id, match[1]).first();
-      if (!verified) return json({ error: "Verify the sender domain before using this From address." }, 403);
-    }
+    if (fromEmail && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(fromEmail)) return json({ error: "Enter a valid From email address." }, 400);
     const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now - 86400).first();
     const sentCount = recent?.n || 0;
     if (sentCount >= ACCOUNT_DAILY_CAP) {
@@ -690,7 +650,8 @@ async function handle(request, env) {
   }
 
   if (url.pathname.startsWith("/api/")) return json({ error: "API endpoint not found." }, 404);
-  if (url.pathname === "/" && !(await sessionUser(request, env))) return new Response(null, { status: 302, headers: { Location: "/login", "Cache-Control": "no-store" } });
+  if ((url.pathname === "/" || url.pathname === "/index.html") && !(await sessionUser(request, env))) return new Response(null, { status: 302, headers: { Location: "/login", "Cache-Control": "no-store" } });
+  if (url.pathname === "/reset-password") return env.ASSETS.fetch(new Request(new URL("/reset-password.html", url)));
   return env.ASSETS.fetch(request);
 }
 export default { async fetch(request, env) {
