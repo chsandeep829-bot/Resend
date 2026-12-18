@@ -182,29 +182,20 @@ test("email/password auth uses verified email, secure password hashes and reset 
     for (const script of scripts) assert.doesNotThrow(() => new Function(script[1]));
   }
 });
-test("product and authentication migrations are additive and run before Worker deployment", async () => {
-  const migration = await readFile(new URL("../migrations/0003_api_domains_templates_contacts.sql", import.meta.url), "utf8");
-  const authMigration = await readFile(new URL("../migrations/0004_email_password_auth.sql", import.meta.url), "utf8");
-  const verifyMigration = await readFile(new URL("../migrations/0005_email_verification.sql", import.meta.url), "utf8");
-  const templatesMigration = await readFile(new URL("../migrations/0006_system_email_templates.sql", import.meta.url), "utf8");
+test("Turso migration is additive, isolated, and runs before Worker deployment", async () => {
+  const tursoMigration = await readFile(new URL("../migrations/0007_turso_sendvanta_isolated.sql", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../.github/workflows/sync-cloudflare-secrets.yml", import.meta.url), "utf8");
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS api_keys/);
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS sender_domains/);
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS email_templates/);
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS contacts/);
-  assert.match(authMigration, /CREATE TABLE IF NOT EXISTS password_credentials/);
-  assert.match(authMigration, /CREATE TABLE IF NOT EXISTS password_reset_tokens/);
-  assert.match(verifyMigration, /CREATE TABLE IF NOT EXISTS email_verifications/);
-  assert.match(templatesMigration, /CREATE TABLE IF NOT EXISTS system_email_templates/);
-  for (const key of ["confirm_registration", "password_reset", "welcome", "password_changed", "new_login", "api_key_created", "usage_milestone"]) {
-    assert.ok(templatesMigration.includes(key), "missing system email template " + key);
+  for (const table of ["sv_users", "sv_sessions", "sv_gmail_accounts", "sv_oauth_tokens", "sv_email_logs", "sv_api_keys", "sv_system_email_templates", "sv_email_templates", "sv_auth_rate_limits", "sv_email_verifications", "sv_email_verification_tokens", "sv_password_credentials", "sv_password_reset_tokens", "sv_notifications", "sv_workspace_settings", "sv_contacts"]) {
+    assert.match(tursoMigration, new RegExp("CREATE TABLE IF NOT EXISTS " + table));
   }
-  for (const migrationName of ["0004_email_password_auth.sql", "0005_email_verification.sql", "0006_system_email_templates.sql"]) {
-    assert.ok(workflow.includes(migrationName), "deployment workflow does not apply " + migrationName);
-  }
+  assert.match(tursoMigration, /CREATE TABLE IF NOT EXISTS sv_users/);
+  assert.match(tursoMigration, /CREATE TABLE IF NOT EXISTS sv_api_keys/);
+  assert.match(workflow, /node scripts\/apply-turso-migration\.mjs/);
   assert.ok(workflow.includes("https://sendvanta.s-d.us.ci/api/health"));
   assert.ok(workflow.includes("SENDVANTA_API_KEY: ${{ secrets.SENDVANTA_API_KEY }}"));
   assert.ok(workflow.includes("upload_secret SENDVANTA_API_KEY"));
+  assert.ok(workflow.includes("TURSO_DATABASE_URL"));
+  assert.ok(workflow.includes("TURSO_AUTH_TOKEN"));
 });
 
 test("tap bubble and sound feedback are enabled across public pages", async () => {
