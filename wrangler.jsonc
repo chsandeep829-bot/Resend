@@ -7,20 +7,31 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/", "/index.html", "/login", "/reset-password", "/verify-email", "/terms", "/privacy", "/api/*", "/auth/*"]
+    "run_worker_first": [
+      "/",
+      "/index.html",
+      "/login",
+      "/reset-password",
+      "/verify-email",
+      "/terms",
+      "/privacy",
+      "/api/*",
+      "/auth/*"
+    ]
   },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "resend-db",
-      "database_id": "371f7864-6bdd-4f9e-aa41-e6cd99126e6b"
-    }
-  ],
-  "vars": { "APP_BASE_URL": "https://sendvanta.s-d.us.ci" },
+  "vars": {
+    "APP_BASE_URL": "https://sendvanta.s-d.us.ci"
+  },
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
-    "logs": { "enabled": true, "invocation_logs": true },
-    "traces": { "enabled": true, "head_sampling_rate": 1 }
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
   }
 }
