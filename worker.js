@@ -89,39 +89,44 @@ async function consumeAuthLimit(env, key, limit, windowSeconds) {
   await env.DB.prepare("UPDATE auth_rate_limits SET attempts=attempts+1 WHERE bucket_key=?").bind(key).run();
   return true;
 }
-async function sendEmailVerification(email, token, env, origin) {
-  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) throw new Error("Email provider is not configured.");
-  const verifyUrl = new URL("/verify-email", origin);
-  verifyUrl.searchParams.set("token", token);
+function renderSystemEmailTemplate(source, variables, html = false) {
+  return String(source || "").replace(/{{\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*}}/g, (match, key) => {
+    if (!Object.prototype.hasOwnProperty.call(variables, key)) throw new Error("Missing transactional email variable: " + key);
+    const value = String(variables[key] ?? "");
+    return html ? escapeTemplateHtml(value) : value;
+  });
+}
+async function sendSystemEmail(templateKey, email, variables, env) {
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) throw new Error("Administrator email provider is not configured.");
+  const template = await env.DB.prepare("SELECT subject,html_body,text_body FROM system_email_templates WHERE template_key=?").bind(templateKey).first();
+  if (!template) throw new Error("Transactional email template is missing: " + templateKey);
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: env.RESEND_FROM_EMAIL, to: [email], subject: "Verify your Sendvanta email",
-      text: "Verify your Sendvanta account using this link. It expires in 24 hours: " + verifyUrl.toString(),
-      html: "<p>Welcome to Sendvanta. Verify your email address to activate your account.</p><p><a href=\"" + verifyUrl.toString() + "\">Verify email address</a></p><p>This link expires in 24 hours.</p>"
+      from: env.RESEND_FROM_EMAIL, to: [email],
+      subject: renderSystemEmailTemplate(template.subject, variables),
+      text: renderSystemEmailTemplate(template.text_body, variables),
+      html: renderSystemEmailTemplate(template.html_body, variables, true)
     })
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.message || "Verification email could not be sent.");
+  if (!response.ok) throw new Error(result.message || "Transactional email could not be sent.");
+  return result;
+}
+async function notifySystemEmail(templateKey, email, variables, env) {
+  try { return await sendSystemEmail(templateKey, email, variables, env); }
+  catch (error) { console.error("system_email_delivery_failed", { template: templateKey, message: error.message }); return null; }
+}
+async function sendEmailVerification(email, token, env, origin) {
+  const verifyUrl = new URL("/verify-email", env.APP_BASE_URL || origin);
+  verifyUrl.searchParams.set("token", token);
+  return sendSystemEmail("confirm_registration", email, { verify_url: verifyUrl.toString(), user_email: email }, env);
 }
 async function sendPasswordResetEmail(email, token, env, origin) {
-  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) throw new Error("Password reset email provider is not configured.");
-  const resetUrl = new URL("/reset-password", origin);
+  const resetUrl = new URL("/reset-password", env.APP_BASE_URL || origin);
   resetUrl.searchParams.set("token", token);
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: env.RESEND_FROM_EMAIL,
-      to: [email],
-      subject: "Reset your Sendvanta password",
-      text: "We received a request to reset your Sendvanta password. This link expires in one hour: " + resetUrl.toString() + "\n\nIf you did not request this, you can ignore this email.",
-      html: "<p>We received a request to reset your Sendvanta password.</p><p><a href=\"" + resetUrl.toString() + "\">Reset your password</a></p><p>This link expires in one hour. If you did not request this, you can ignore this email.</p>"
-    })
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.message || "Password reset email could not be sent.");
+  return sendSystemEmail("password_reset", email, { reset_url: resetUrl.toString(), user_email: email }, env);
 }
 async function encrypt(value, env) {
   const key = await crypto.subtle.importKey("raw", hexBytes(env.TOKEN_ENCRYPTION_KEY), "AES-GCM", false, ["encrypt"]);
@@ -356,6 +361,8 @@ async function handle(request, env) {
     if (!claimed.meta?.changes) return json({ error: "This verification link has already been used." }, 400);
     await env.DB.prepare("INSERT INTO email_verifications(user_id,verified_at) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET verified_at=excluded.verified_at").bind(row.user_id, now).run();
     await env.DB.prepare("DELETE FROM email_verification_tokens WHERE user_id=? AND token_hash<>?").bind(row.user_id, tokenHash).run();
+    const verifiedUser=await env.DB.prepare("SELECT email FROM users WHERE id=?").bind(row.user_id).first();
+    if(verifiedUser?.email) await notifySystemEmail("welcome",verifiedUser.email,{user_email:verifiedUser.email,dashboard_url:env.APP_BASE_URL||url.origin},env);
     return json({ ok: true, message: "Email verified. You can now sign in." });
   }
 
@@ -406,6 +413,8 @@ async function handle(request, env) {
     await env.DB.prepare("UPDATE password_credentials SET password_salt=?,password_hash=?,updated_at=? WHERE user_id=?").bind(b64url(salt), await hashPassword(password, salt), now, reset.user_id).run();
     await env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(reset.user_id).run();
     await env.DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=? AND token_hash<>?").bind(reset.user_id, tokenHash).run();
+    const changedUser=await env.DB.prepare("SELECT email FROM users WHERE id=?").bind(reset.user_id).first();
+    if(changedUser?.email) await notifySystemEmail("password_changed",changedUser.email,{support_email:"sandeepf659@gmail.com",dashboard_url:env.APP_BASE_URL||url.origin},env);
     return json({ ok: true, message: "Password updated. Please sign in with your new password." });
   }
 
@@ -605,7 +614,8 @@ async function handle(request, env) {
   if (url.pathname === "/api/templates" && request.method === "GET") {
     const user=await sessionUser(request,env);if(!user)return json({error:"Sign in required."},401);
     const rows=await env.DB.prepare("SELECT id,name,subject,body,created_at,updated_at FROM email_templates WHERE user_id=? ORDER BY updated_at DESC").bind(user.id).all();
-    return json({templates:rows.results||[]});
+    const system=await env.DB.prepare("SELECT template_key,name,subject,text_body AS body,variables_json FROM system_email_templates ORDER BY name").all();
+    return json({templates:rows.results||[],system_templates:system.results||[]});
   }
   if (url.pathname === "/api/templates" && request.method === "POST") {
     const user=await sessionUser(request,env);if(!user)return json({error:"Sign in required."},401);
