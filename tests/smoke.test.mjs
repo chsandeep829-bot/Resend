@@ -70,7 +70,7 @@ test("API documentation explains configuration, auth, templates, errors and prov
   assert.match(apiDocs, /RESEND_API_KEY/);
   assert.match(html, /Configure password reset emails for your application/);
   assert.match(html, /New repository secret/);
-  assert.match(html, /process\\.env\\.SENDVANTA_API_KEY/);
+  assert.match(html, /process\.env\.SENDVANTA_API_KEY/);
 
   assert.match(html, /id="apiDocumentation"/);
   assert.match(html, /onclick="copyApiDocumentation\(\)"/);
