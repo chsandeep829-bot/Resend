@@ -2,13 +2,11 @@
   "name": "resend",
   "version": "0.1.0",
   "private": true,
-  "description": "A transactional email API starter for authentication and product emails",
   "type": "module",
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "start": "node server.js",
+    "dev": "node --watch server.js"
   },
-  "engines": { "node": ">=20" },
   "dependencies": {
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
