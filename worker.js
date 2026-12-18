@@ -413,7 +413,7 @@ async function handle(request, env) {
       await env.DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=?").bind(user.id).run();
       await env.DB.prepare("INSERT INTO password_reset_tokens(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(tokenHash, user.id, created + RESET_TOKEN_TTL, created).run();
       try { await sendPasswordResetEmail(email, token, env, env.APP_BASE_URL || url.origin); }
-      catch (e) { await env.DB.prepare("DELETE FROM password_reset_tokens WHERE token_hash=?").bind(tokenHash).run(); console.error("password_reset_delivery_failed", { message: e.message }); }
+      catch (e) { await env.DB.prepare("DELETE FROM password_reset_tokens WHERE token_hash=?").bind(tokenHash).run(); console.error("password_reset_delivery_failed", { message: e.message }); return json({ error: "We could not send the password reset email. Please try again later or contact support." }, 502); }
     }
     return json({ ok: true, message: "If an account exists for that email, a password reset link has been sent." });
   }
