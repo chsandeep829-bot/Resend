@@ -272,7 +272,7 @@ async function sendGmailMessage({user, accountId, to, subject, message, htmlMess
   const raw=b64url(new TextEncoder().encode(mime));
   const sent=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({raw})});
   const result=await sent.json();
-  if(!sent.ok) throw new Error(result.error?.message || "Gmail send failed. Check that the From address is an authorized Gmail alias.");
+  if(!sent.ok) throw new Error(result.error?.message || "Gmail send failed. Check the selected Gmail mailbox authorization.");
   await env.DB.prepare("INSERT INTO email_logs(id,user_id,recipient,subject,status,provider_message_id,error,created_at,account_id) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,user.id,to,subject,"sent",result.id||null,null,now,accountId).run();
   const after=await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id,accountId,now-86400).first();
   const count=after?.n||sentCount+1;
