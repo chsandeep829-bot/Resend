@@ -79,3 +79,9 @@ test("premium motion and optional sound controls are present", () => {
   assert.match(login, /Sound effects: /);
   assert.match(login, /prefers-reduced-motion/);
 });
+test("login page remains directly accessible even with an existing session", () => {
+  const route = worker.slice(worker.indexOf('if (url.pathname === "/login")'), worker.indexOf('if (url.pathname === "/terms")'));
+  assert.match(route, /\/login\.html/);
+  assert.doesNotMatch(route, /sessionUser\(request, env\).*Location: "\/"/s);
+  assert.match(worker, /url\.pathname === "\/" && !\(await sessionUser\(request, env\)\)/);
+});
