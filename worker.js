@@ -714,7 +714,7 @@ async function handle(request, env) {
   if (url.pathname === "/api/logs" && request.method === "GET") {
     const user = await sessionUser(request, env);
     if (!user) return json({ error: "Sign in required." }, 401);
-    const rows = await env.DB.prepare("SELECT l.id,l.recipient,l.subject,l.status,l.error,l.created_at,l.account_id,COALESCE(a.email,u.email) AS from_email FROM email_logs l LEFT JOIN gmail_accounts a ON a.id=l.account_id AND a.user_id=l.user_id LEFT JOIN users u ON u.id=l.user_id WHERE l.user_id=? ORDER BY l.created_at DESC LIMIT 100").bind(user.id).all();
+    const rows = await env.DB.prepare("SELECT l.id,l.recipient,l.subject,l.status,l.error,l.created_at,l.account_id,COALESCE(a.email,u.email) AS sender_mailbox FROM email_logs l LEFT JOIN gmail_accounts a ON a.id=l.account_id AND a.user_id=l.user_id LEFT JOIN users u ON u.id=l.user_id WHERE l.user_id=? ORDER BY l.created_at DESC LIMIT 100").bind(user.id).all();
     return json({ logs: rows.results || [] });
   }
 
