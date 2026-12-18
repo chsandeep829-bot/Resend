@@ -56,6 +56,21 @@ test("selecting a template auto-generates JSON variables from declared and inlin
   assert.ok(html.includes("Fill these template variables before sending"));
 });
 
+test("API documentation explains configuration, auth, templates, errors and provides a full copy control", async () => {
+  const apiDocs = await readFile(new URL("../API.md", import.meta.url), "utf8");
+  assert.match(apiDocs, /POST \`\/v1\/emails\`/);
+  assert.match(apiDocs, /Authorization: Bearer/);
+  assert.match(apiDocs, /SENDVANTA_API_KEY/);
+  assert.match(apiDocs, /confirm_registration/);
+  assert.match(apiDocs, /template_id/);
+  assert.match(apiDocs, /500 successful sends/);
+  assert.match(html, /id="apiDocumentation"/);
+  assert.match(html, /onclick="copyApiDocumentation\(\)"/);
+  assert.match(html, /function copyApiDocumentation\(\)/);
+  assert.match(html, /function copyTextToClipboard\(/);
+  assert.match(html, /Copy full documentation/);
+});
+
 test("dashboard exposes the Sendvanta Ocean Blue navigation and account controls", () => {
   assert.match(html, /--gold:/);
   assert.match(html, /--black:/);
