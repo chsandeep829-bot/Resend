@@ -120,10 +120,18 @@ test("email/password auth uses verified email, secure password hashes and reset 
     for (const script of scripts) assert.doesNotThrow(() => new Function(script[1]));
   }
 });
-test("new product migration is additive and deployed before Worker code", async () => {
+test("product and authentication migrations are additive and run before Worker deployment", async () => {
   const migration = await readFile(new URL("../migrations/0003_api_domains_templates_contacts.sql", import.meta.url), "utf8");
+  const authMigration = await readFile(new URL("../migrations/0004_email_password_auth.sql", import.meta.url), "utf8");
+  const verifyMigration = await readFile(new URL("../migrations/0005_email_verification.sql", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../.github/workflows/sync-cloudflare-secrets.yml", import.meta.url), "utf8");
   assert.match(migration, /CREATE TABLE IF NOT EXISTS api_keys/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS sender_domains/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS email_templates/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS contacts/);
+  assert.match(authMigration, /CREATE TABLE IF NOT EXISTS password_credentials/);
+  assert.match(authMigration, /CREATE TABLE IF NOT EXISTS password_reset_tokens/);
+  assert.match(verifyMigration, /CREATE TABLE IF NOT EXISTS email_verifications/);
+  assert.match(workflow, /0004_email_password_auth\.sql/);
+  assert.match(workflow, /0005_email_verification\.sql/);
 });
