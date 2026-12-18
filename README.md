@@ -1,4 +1,4 @@
-# Resend-style email workspace
+# Sendvanta — by Sandeep Developments
 
 A Cloudflare Workers + Workers Static Assets application. The dashboard UI is served from `public/`; API requests are handled by `worker.js`; user and email metadata are stored in Cloudflare D1.
 
@@ -9,8 +9,25 @@ A Cloudflare Workers + Workers Static Assets application. The dashboard UI is se
 - Multiple Gmail mailboxes connected to one workspace, with explicit manual mailbox selection.
 - Account-specific send history and a 500-successful-send rolling 24-hour application safety cap per mailbox.
 - Persistent in-app notifications at 100, 200, 300, 400 and 500 successful sends per mailbox per rolling 24 hours.
-- Three-line navigation menu, black-and-gold responsive dashboard, account management and notification preferences.
+- Three-line navigation menu, Ocean Blue responsive dashboard and animated sign-in experience, account management and notification preferences.
 - Email activity history and a production health endpoint.
+
+## Branding, sign-in and legal pages
+
+- Product name: **Sendvanta**; publisher label: **Sandeep Developments**.
+- Production dashboard uses the Ocean Blue theme; `/login` is the matching animated sign-in page.
+- Separate public legal pages: `/terms` and `/privacy`. These are initial product-policy drafts and must be reviewed by qualified counsel before public launch.
+- Google OAuth callback remains `https://resend.s-d.us.ci/auth/google/callback`; the production hostname has not been renamed.
+
+## Cloudflare Turnstile setup
+
+The login flow verifies Turnstile tokens server-side at Cloudflare Siteverify, checks the `login` action and request hostname, then issues a short-lived signed HttpOnly proof cookie before allowing the existing Google OAuth redirect. The Google OAuth client details and callback are unchanged.
+
+Configure these deployment values after creating a Turnstile widget restricted to `resend.s-d.us.ci`:
+- GitHub Actions variable: `TURNSTILE_SITE_KEY` (public site key).
+- GitHub Actions secret: `TURNSTILE_SECRET` (private secret; never commit or paste into chat).
+
+If either value is missing, the login page intentionally disables Google sign-in rather than bypassing the robot check. The widget uses action `login`; Siteverify validates the action and hostname.
 
 ## Important sending policy
 
@@ -33,7 +50,7 @@ This project should not be described as a complete Resend replacement until thes
 
 - Production domain: `https://resend.s-d.us.ci`
 - Google OAuth callback: `https://resend.s-d.us.ci/auth/google/callback`
-- Worker secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`.
+- Worker secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, and `TURNSTILE_SECRET` (required to enable CAPTCHA). Worker variable: `TURNSTILE_SITE_KEY`.
 - D1 binding: `DB`, database `resend-db`.
 - `TOKEN_ENCRYPTION_KEY` must be 64 hexadecimal characters (32 random bytes). Never paste it into source code, logs or chat.
 
