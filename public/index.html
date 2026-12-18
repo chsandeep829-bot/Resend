@@ -212,7 +212,7 @@ body:after{content:"";position:fixed;width:520px;height:520px;right:-210px;top:1
  <article class="card section"><h2 class="section-title">Domain verification</h2><div id="domainList" class="empty">Loading domains…</div></article>
 </section>
 <section class="page" id="templates">
- <div class="heading"><div><div class="eyebrow">CONTENT</div><h1>Templates.</h1><p class="sub">Save reusable subject and message templates. Variables such as {{name}} are substituted safely as text.</p></div></div>
+ <div class="heading"><div><div class="eyebrow">CONTENT</div><h1>Templates.</h1><p class="sub">Save reusable subject and plain-text message templates.</p></div></div>
  <div class="two-col"><article class="card"><h2 class="section-title">Create / edit template</h2><input id="templateId" type="hidden"><div class="field"><label for="templateName">NAME</label><input id="templateName" maxlength="100" placeholder="Welcome email"></div><div class="field"><label for="templateSubject">SUBJECT</label><input id="templateSubject" maxlength="200" placeholder="Welcome, {{name}}"></div><div class="field"><label for="templateBody">MESSAGE</label><textarea id="templateBody" maxlength="20000" placeholder="Hello {{name}}, welcome…"></textarea></div><button class="btn dark" onclick="saveTemplate()">Save template</button></article><article class="card"><h2 class="section-title">Saved templates</h2><div id="templateList" class="empty">Loading templates…</div></article></div>
 </section>
 <section class="page" id="contacts">
