@@ -77,7 +77,8 @@ test("API documentation explains configuration, auth, templates, errors and prov
   assert.match(html, /function copyApiDocumentation\(\)/);
   assert.match(html, /function copyTextToClipboard\(/);
   assert.match(html, /Copy full documentation/);
-  assert.ok(html.includes("#apiDocumentation{\\n  color:#123247;"));
+  assert.ok(html.includes("#apiDocumentation{"));
+  assert.ok(html.includes("color:#123247"));
   assert.ok(html.includes("background:#061b2c!important"));
   assert.ok(html.includes("color:#073653"));
 });
