@@ -2,6 +2,9 @@ const COOKIE = "__Host-resend_session";
 const STATE_COOKIE = "__Host-resend_oauth";
 const TURNSTILE_COOKIE = "__Host-sendvanta_turnstile";
 const SESSION_TTL = 60 * 60 * 24 * 14;
+const SHORT_SESSION_TTL = 60 * 60 * 8;
+const PASSWORD_ITERATIONS = 310000;
+const RESET_TOKEN_TTL = 60 * 60;
 const ACCOUNT_DAILY_CAP = 500;
 const MILESTONE_STEP = 100;
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -54,6 +57,56 @@ async function constantTimeEqual(a, b) {
   ]);
   return crypto.subtle.timingSafeEqual(left, right);
 }
+async function hashPassword(password, salt) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: PASSWORD_ITERATIONS, hash: "SHA-256" }, key, 256);
+  return b64url(new Uint8Array(bits));
+}
+async function verifyPassword(password, saltText, expectedHash) {
+  const actual = await hashPassword(password, fromB64url(saltText));
+  return constantTimeEqual(actual, expectedHash);
+}
+async function validTurnstileProof(request, env) {
+  const proofCookie = cookieValue(request, TURNSTILE_COOKIE);
+  const [expiresText, proofSignature] = (proofCookie || "").split(".");
+  const expires = Number(expiresText);
+  return Number.isSafeInteger(expires) && expires >= Math.floor(Date.now() / 1000)
+    && expires <= Math.floor(Date.now() / 1000) + 300 && proofSignature
+    && await constantTimeEqual(proofSignature, await hmac("turnstile." + expiresText, env.SESSION_SECRET));
+}
+async function consumeAuthLimit(env, key, limit, windowSeconds) {
+  const now = Math.floor(Date.now() / 1000);
+  const row = await env.DB.prepare("SELECT attempts,window_started_at,blocked_until FROM auth_rate_limits WHERE bucket_key=?").bind(key).first();
+  if (row?.blocked_until > now) return false;
+  if (!row || now - row.window_started_at >= windowSeconds) {
+    await env.DB.prepare("INSERT INTO auth_rate_limits(bucket_key,attempts,window_started_at,blocked_until) VALUES(?,1,?,0) ON CONFLICT(bucket_key) DO UPDATE SET attempts=1,window_started_at=excluded.window_started_at,blocked_until=0").bind(key, now).run();
+    return true;
+  }
+  if (row.attempts >= limit) {
+    await env.DB.prepare("UPDATE auth_rate_limits SET blocked_until=? WHERE bucket_key=?").bind(now + windowSeconds, key).run();
+    return false;
+  }
+  await env.DB.prepare("UPDATE auth_rate_limits SET attempts=attempts+1 WHERE bucket_key=?").bind(key).run();
+  return true;
+}
+async function sendPasswordResetEmail(email, token, env, origin) {
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) throw new Error("Password reset email provider is not configured.");
+  const resetUrl = new URL("/reset-password", origin);
+  resetUrl.searchParams.set("token", token);
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: env.RESEND_FROM_EMAIL,
+      to: [email],
+      subject: "Reset your Sendvanta password",
+      text: "We received a request to reset your Sendvanta password. This link expires in one hour: " + resetUrl.toString() + "\n\nIf you did not request this, you can ignore this email.",
+      html: "<p>We received a request to reset your Sendvanta password.</p><p><a href=\"" + resetUrl.toString() + "\">Reset your password</a></p><p>This link expires in one hour. If you did not request this, you can ignore this email.</p>"
+    })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.message || "Password reset email could not be sent.");
+}
 async function encrypt(value, env) {
   const key = await crypto.subtle.importKey("raw", hexBytes(env.TOKEN_ENCRYPTION_KEY), "AES-GCM", false, ["encrypt"]);
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -81,11 +134,12 @@ async function sessionUser(request, env) {
   }
   return { id: row.user_id, email: row.email, name: row.name, picture: row.picture };
 }
-async function saveSession(userId, env) {
+async function saveSession(userId, env, rememberMe = true) {
   const raw = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const now = Math.floor(Date.now() / 1000);
-  await env.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await sha256(raw), userId, now + SESSION_TTL, now).run();
-  return raw;
+  const ttl = rememberMe ? SESSION_TTL : SHORT_SESSION_TTL;
+  await env.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await sha256(raw), userId, now + ttl, now).run();
+  return { raw, ttl };
 }
 async function exchangeCode(code, env, redirectUri) {
   const res = await fetch(GOOGLE_TOKEN, {
@@ -219,6 +273,79 @@ async function handle(request, env) {
     return json({ ok: true }, 200, { "Set-Cookie": setCookie(TURNSTILE_COOKIE, proof + "." + signature, 300) });
   }
 
+  if (url.pathname === "/api/auth/register" && request.method === "POST") {
+    if (!env.DB || !env.SESSION_SECRET || !await validTurnstileProof(request, env)) return json({ error: "Complete the security check and try again." }, 403);
+    let body; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+    const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
+    if (password.length < 10 || password.length > 128) return json({ error: "Password must be between 10 and 128 characters." }, 400);
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (!await consumeAuthLimit(env, "register:" + await sha256(ip), 5, 3600)) return json({ error: "Too many attempts. Please try again later." }, 429);
+    if (await env.DB.prepare("SELECT id FROM users WHERE lower(email)=?").bind(email).first()) return json({ error: "An account with this email already exists. Sign in instead." }, 409);
+    const now = Math.floor(Date.now() / 1000), userId = crypto.randomUUID(), salt = crypto.getRandomValues(new Uint8Array(16));
+    try {
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO users(id,google_sub,email,name,picture,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(userId, "password:" + email, email, "", "", now, now),
+        env.DB.prepare("INSERT INTO password_credentials(user_id,password_salt,password_hash,created_at,updated_at) VALUES(?,?,?,?,?)").bind(userId, b64url(salt), await hashPassword(password, salt), now, now)
+      ]);
+    } catch (e) {
+      if (String(e.message || "").toLowerCase().includes("unique")) return json({ error: "An account with this email already exists. Sign in instead." }, 409);
+      throw e;
+    }
+    const session = await saveSession(userId, env, body.remember_me === true);
+    return json({ ok: true }, 201, { "Set-Cookie": setCookie(COOKIE, session.raw, session.ttl) });
+  }
+
+  if (url.pathname === "/api/auth/login" && request.method === "POST") {
+    if (!env.DB || !env.SESSION_SECRET || !await validTurnstileProof(request, env)) return json({ error: "Complete the security check and try again." }, 403);
+    let body; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+    const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254 || !password || password.length > 128) return json({ error: "Invalid email or password." }, 400);
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (!await consumeAuthLimit(env, "login-ip:" + await sha256(ip), 12, 900) || !await consumeAuthLimit(env, "login-email:" + await sha256(email), 8, 900)) return json({ error: "Too many sign-in attempts. Please try again later." }, 429);
+    const row = await env.DB.prepare("SELECT u.id,c.password_salt,c.password_hash FROM users u JOIN password_credentials c ON c.user_id=u.id WHERE lower(u.email)=?").bind(email).first();
+    if (!row || !await verifyPassword(password, row.password_salt, row.password_hash)) return json({ error: "Email or password is incorrect." }, 401);
+    const session = await saveSession(row.id, env, body.remember_me === true);
+    return json({ ok: true }, 200, { "Set-Cookie": setCookie(COOKIE, session.raw, session.ttl) });
+  }
+
+  if (url.pathname === "/api/auth/forgot-password" && request.method === "POST") {
+    if (!env.DB || !env.SESSION_SECRET || !await validTurnstileProof(request, env)) return json({ error: "Complete the security check and try again." }, 403);
+    if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) return json({ error: "Password reset email is not configured yet. Please contact support." }, 503);
+    let body; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+    const email = String(body.email || "").trim().toLowerCase();
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (!await consumeAuthLimit(env, "reset-ip:" + await sha256(ip), 5, 900) || !await consumeAuthLimit(env, "reset-email:" + await sha256(email), 3, 3600)) return json({ error: "Too many requests. Please try again later." }, 429);
+    const user = await env.DB.prepare("SELECT u.id FROM users u JOIN password_credentials c ON c.user_id=u.id WHERE lower(u.email)=?").bind(email).first();
+    if (user) {
+      const token = b64url(crypto.getRandomValues(new Uint8Array(32))), tokenHash = await sha256(token), created = Math.floor(Date.now() / 1000);
+      await env.DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=?").bind(user.id).run();
+      await env.DB.prepare("INSERT INTO password_reset_tokens(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(tokenHash, user.id, created + RESET_TOKEN_TTL, created).run();
+      try { await sendPasswordResetEmail(email, token, env, url.origin); }
+      catch (e) { await env.DB.prepare("DELETE FROM password_reset_tokens WHERE token_hash=?").bind(tokenHash).run(); console.error("password_reset_delivery_failed", { message: e.message }); return json({ error: "Password reset email could not be sent. Please try again later." }, 502); }
+    }
+    return json({ ok: true, message: "If an account exists for that email, a password reset link has been sent." });
+  }
+
+  if (url.pathname === "/api/auth/reset-password" && request.method === "POST") {
+    let body; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+    const token = String(body.token || ""), password = String(body.password || "");
+    if (!token || token.length > 128 || password.length < 10 || password.length > 128) return json({ error: "Use a valid reset link and a password between 10 and 128 characters." }, 400);
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (!await consumeAuthLimit(env, "reset-complete:" + await sha256(ip), 10, 900)) return json({ error: "Too many attempts. Please try again later." }, 429);
+    const tokenHash = await sha256(token), now = Math.floor(Date.now() / 1000);
+    const reset = await env.DB.prepare("SELECT user_id FROM password_reset_tokens WHERE token_hash=? AND used_at IS NULL AND expires_at>?").bind(tokenHash, now).first();
+    if (!reset) return json({ error: "This password reset link is invalid or has expired. Request a new one." }, 400);
+    const claimed = await env.DB.prepare("UPDATE password_reset_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>?").bind(now, tokenHash, now).run();
+    if (!claimed.meta?.changes) return json({ error: "This password reset link has already been used." }, 400);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    await env.DB.prepare("UPDATE password_credentials SET password_salt=?,password_hash=?,updated_at=? WHERE user_id=?").bind(b64url(salt), await hashPassword(password, salt), now, reset.user_id).run();
+    await env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(reset.user_id).run();
+    await env.DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=? AND token_hash<>?").bind(reset.user_id, tokenHash).run();
+    return json({ ok: true, message: "Password updated. Please sign in with your new password." });
+  }
+
   if (url.pathname === "/login") {
     const asset = await env.ASSETS.fetch(new Request(new URL("/login.html", url)));
     const html = (await asset.text()).replaceAll("__TURNSTILE_SITE_KEY__", env.TURNSTILE_SITE_KEY || "");
@@ -232,14 +359,7 @@ async function handle(request, env) {
     const mode = url.searchParams.get("mode") === "connect" ? "connect" : "login";
     const currentUser = mode === "connect" ? await sessionUser(request, env) : null;
     if (mode === "connect" && !currentUser) return new Response(null, { status: 302, headers: { Location: "/login?login_required=1" } });
-    if (mode === "login") {
-      const proofCookie = cookieValue(request, TURNSTILE_COOKIE);
-      const [expiresText, proofSignature] = (proofCookie || "").split(".");
-      const expires = Number(expiresText);
-      const validProof = Number.isSafeInteger(expires) && expires >= Math.floor(Date.now() / 1000) && expires <= Math.floor(Date.now() / 1000) + 300
-        && proofSignature && await constantTimeEqual(proofSignature, await hmac("turnstile." + expiresText, env.SESSION_SECRET));
-      if (!validProof) return new Response(null, { status: 302, headers: { Location: "/login?verify=1", "Set-Cookie": clearCookie(TURNSTILE_COOKIE), "Cache-Control": "no-store" } });
-    }
+    if (mode === "login" && !await validTurnstileProof(request, env)) return new Response(null, { status: 302, headers: { Location: "/login?verify=1", "Set-Cookie": clearCookie(TURNSTILE_COOKIE), "Cache-Control": "no-store" } });
     const state = b64url(crypto.getRandomValues(new Uint8Array(24)));
     const targetUserId = currentUser?.id || "-";
     const signed = [state, mode, targetUserId].join(".");
@@ -277,6 +397,8 @@ async function handle(request, env) {
         if (owner && owner.id !== userId) throw new Error("This Google identity is already the sign-in owner of another workspace.");
       } else {
         const existing = await env.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(info.sub).first();
+        const emailOwner = await env.DB.prepare("SELECT id FROM users WHERE lower(email)=?").bind(info.email.toLowerCase()).first();
+        if (!existing && emailOwner) throw new Error("An account already exists for this email. Sign in with your email and password, then connect Gmail from Settings.");
         userId = existing?.id || crypto.randomUUID();
         await env.DB.prepare("INSERT INTO users(id,google_sub,email,name,picture,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,name=excluded.name,picture=excluded.picture,updated_at=excluded.updated_at").bind(userId, info.sub, info.email, info.name || "", info.picture || "", now, now).run();
       }
@@ -299,9 +421,9 @@ async function handle(request, env) {
       }
       if (mode === "login") {
         await env.DB.prepare("INSERT INTO workspace_settings(user_id,selected_account_id,email_milestone_notifications,updated_at) VALUES(?,?,1,?) ON CONFLICT(user_id) DO NOTHING").bind(userId, accountId, now).run();
-        const session = await saveSession(userId, env);
+        const session = await saveSession(userId, env, true);
         const headers = new Headers({ Location: "/?connected=1", "Cache-Control": "no-store" });
-        headers.append("Set-Cookie", setCookie(COOKIE, session, SESSION_TTL));
+        headers.append("Set-Cookie", setCookie(COOKIE, session.raw, session.ttl));
         headers.append("Set-Cookie", clearCookie(STATE_COOKIE));
         return new Response(null, { status: 302, headers });
       }
