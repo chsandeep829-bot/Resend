@@ -170,7 +170,7 @@ body:after{content:"";position:fixed;width:520px;height:520px;right:-210px;top:1
   #apiDocumentation pre{font-size:11px;padding:12px}
 }
 
-\n.tap-bubble{position:fixed;z-index:99999;width:12px;height:12px;border:2px solid rgba(126,224,255,.9);border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);animation:tapBubble .55s ease-out forwards;box-shadow:0 0 14px rgba(72,199,255,.55)}@keyframes tapBubble{0%{opacity:.95;transform:translate(-50%,-50%) scale(.35)}100%{opacity:0;transform:translate(-50%,-50%) scale(5.5)}}@media(prefers-reduced-motion:reduce){.tap-bubble{display:none}}\n</style>
+\n.tap-bubble{position:fixed;z-index:99999;width:12px;height:12px;border:2px solid rgba(126,224,255,.9);border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);animation:tapBubble .55s ease-out forwards;box-shadow:0 0 14px rgba(72,199,255,.55)}@keyframes tapBubble{0%{opacity:.95;transform:translate(-50%,-50%) scale(.35)}100%{opacity:0;transform:translate(-50%,-50%) scale(5.5)}}@media(prefers-reduced-motion:reduce){.tap-bubble{display:none}}\n.menu-group-toggle{display:flex!important;align-items:center;justify-content:space-between;font-weight:800;font-size:14px;border:1px solid rgba(87,207,255,.22)!important;margin:5px 0;padding:14px!important;background:rgba(16,91,133,.22)!important}.menu-group-toggle[aria-expanded="true"]{background:rgba(23,166,221,.24)!important;color:#a9eaff!important}.menu-submenu{padding:3px 0 8px 13px;border-left:1px solid rgba(87,207,255,.35);margin:0 0 7px 10px}.menu-submenu[hidden]{display:none!important}.menu-submenu button,.menu-submenu a{display:block;width:100%;border:0;background:transparent;color:#eaf8ff;text-align:left;text-decoration:none;padding:11px 12px;border-radius:8px;font:inherit;font-size:12px;cursor:pointer}.menu-submenu button:hover,.menu-submenu button.active,.menu-submenu a:hover{background:rgba(23,166,221,.2);color:#a9eaff}@media(max-width:560px){.menu-group-toggle{padding:13px!important}.menu-submenu button,.menu-submenu a{padding:12px}}\n</style>
 </head>
 <body>
 <div class="app">
@@ -284,17 +284,23 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
     <button class="iconbtn" id="menuButton" aria-label="Open navigation menu" aria-expanded="false"><span class="hamb" aria-hidden="true"><i></i><i></i><i></i></span></button>
   </div>
   <nav class="menu-panel" id="menuPanel" aria-label="Main menu">
-    <div class="menu-title">WORKSPACE MENU</div>
-    <button data-page="overview" class="active">Overview</button>
-    <button data-page="emails">Send email</button>
-    <button data-page="logs">Email activity</button>
-    <button data-page="accounts">Gmail accounts</button>
-    <button data-page="notifications">Notifications</button>
-    <button data-page="settings">Settings</button>
-    <div class="menu-title">MORE TOOLS</div>
-    <button data-page="api">API keys</button>
-    <button data-page="templates">Templates</button>
-    <button data-page="contacts">Contacts</button>
+    <div class="menu-title">MAIN MENU</div>
+    <button type="button" class="menu-group-toggle" data-menu-group="authentication" aria-expanded="false" aria-controls="authenticationMenu">Authentication <span aria-hidden="true">＋</span></button>
+    <div class="menu-submenu" id="authenticationMenu" hidden>
+      <a href="/login">Sign in / account access</a>
+      <button data-page="api">API keys</button>
+    </div>
+    <button type="button" class="menu-group-toggle" data-menu-group="email" aria-expanded="false" aria-controls="emailMenu">Email <span aria-hidden="true">＋</span></button>
+    <div class="menu-submenu" id="emailMenu" hidden>
+      <button data-page="overview" class="active">Overview</button>
+      <button data-page="emails">Compose &amp; send</button>
+      <button data-page="logs">Email activity</button>
+      <button data-page="accounts">Gmail accounts</button>
+      <button data-page="notifications">Notifications</button>
+      <button data-page="templates">Templates</button>
+      <button data-page="contacts">Contacts</button>
+      <button data-page="settings">Settings</button>
+    </div>
   </nav>
   <section class="notification-panel" id="notificationPanel" aria-label="Recent notifications">
     <div class="notification-head"><strong>Notifications</strong><button id="markAllRead">Mark all read</button></div>
@@ -576,7 +582,20 @@ document.addEventListener("pointerdown",event=>{const control=event.target.close
 function go(page){document.querySelectorAll('.page').forEach(el=>el.classList.toggle('show',el.id===page));document.querySelectorAll('#menuPanel [data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===page));$('menuPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded','false');$('notificationPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded','false');}
 $('menuButton').addEventListener('click',()=>{const open=$('menuPanel').classList.toggle('open');$('notificationPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded',String(open));$('notificationButton').setAttribute('aria-expanded','false')});
 $('notificationButton').addEventListener('click',()=>{const open=$('notificationPanel').classList.toggle('open');$('menuPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded',String(open));$('menuButton').setAttribute('aria-expanded','false')});
-$('menuPanel').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)go(b.dataset.page)});
+$('menuPanel').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)go(b.dataset.page)});\ndocument.querySelectorAll('[data-menu-group]').forEach(toggle=>toggle.addEventListener('click',()=>{
+ const name=toggle.dataset.menuGroup;
+ const submenu=$(name+'Menu');
+ const open=toggle.getAttribute('aria-expanded')!=='true';
+ document.querySelectorAll('[data-menu-group]').forEach(other=>{
+  const otherName=other.dataset.menuGroup;
+  other.setAttribute('aria-expanded','false');
+  $(otherName+'Menu').hidden=true;
+  const mark=other.querySelector('span');if(mark)mark.textContent='＋';
+ });
+ toggle.setAttribute('aria-expanded',String(open));
+ submenu.hidden=!open;
+ const mark=toggle.querySelector('span');if(mark)mark.textContent=open?'−':'＋';
+}));
 document.addEventListener('click',e=>{if(!e.target.closest('.topbar')){$('menuPanel').classList.remove('open');$('notificationPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded','false');$('notificationButton').setAttribute('aria-expanded','false')}});
 function fmtTime(seconds){return new Date(seconds*1000).toLocaleString()}
 function renderAccounts(){
