@@ -786,7 +786,7 @@ async function handle(request, env) {
     const to = String(body.to || "").trim();
     const subject = String(body.subject || "").trim();
     const message = String(body.body || "").trim();
-    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || /[\r\n]/.test(to) || !subject || /[\\r\\n]/.test(subject) || !message || subject.length > 200 || message.length > 20000) return json({ error: "Enter a valid recipient, subject (max 200 chars) and message (max 20,000 chars)." }, 400);
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || /[\r\n]/.test(to) || !subject || /[\r\n]/.test(subject) || !message || subject.length > 200 || message.length > 20000) return json({ error: "Enter a valid recipient, subject (max 200 chars) and message (max 20,000 chars)." }, 400);
     const accounts = await accountRows(user, env);
     const settings = await env.DB.prepare("SELECT selected_account_id FROM workspace_settings WHERE user_id=?").bind(user.id).first();
     const accountId = String(body.account_id || settings?.selected_account_id || accounts.find(a => a.is_primary)?.id || accounts[0]?.id || "");
