@@ -242,6 +242,8 @@ test("Email API is grouped under Email settings, not Authentication, and Authent
   assert.match(html, /Authentication setup guide/);
   const authDocs = await readFile(new URL("../AUTHENTICATION.md", import.meta.url), "utf8");
   assert.match(authDocs, /Google and GitHub sign-in/);
+  assert.match(authDocs, /\/sendvanta-auth\.js/);
+  assert.doesNotMatch(authDocs, /\/assets\/sendvanta-auth\.js/);
   assert.match(authDocs, /publishable project key/);
   assert.match(authDocs, /does \*\*not yet\*\* include project-level email verification/);
   assert.match(authDocs, /Email API key/);
