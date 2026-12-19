@@ -166,7 +166,7 @@ test("email/password auth uses verified email, secure password hashes and reset 
   assert.match(worker, /auth_rate_limits/);
   assert.match(worker, /SENDVANTA_API_KEY/);
   assert.match(worker, /RESEND_API_KEY/);
-  assert.match(worker, /api\\.resend\\.com\\/emails/);
+  assert.ok(worker.includes("https://api.resend.com/emails"));
   assert.match(worker, /systemEmailConfigured/);
   assert.match(worker, /sendSystemEmail\("password_reset"/);
   assert.match(worker, /PASSWORD_HASH_ROUNDS = 3/);
