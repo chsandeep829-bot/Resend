@@ -468,7 +468,7 @@ async function handle(request, env) {
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (!await consumeAuthLimit(env, "reset-ip-email:" + await sha256(ip + "|" + email), 5, 300) || !await consumeAuthLimit(env, "reset-email:" + await sha256(email), 5, 300)) return json({ error: "Too many requests. Please try again later." }, 429);
-    const account = await env.DB.prepare("SELECT u.id,EXISTS(SELECT 1 FROM password_credentials c WHERE c.user_id=u.id) AS has_password,EXISTS(SELECT 1 FROM email_verifications v WHERE v.user_id=u.id) AS is_verified FROM users u WHERE lower(u.email)=?").bind(email).first();
+    const account = await env.DB.prepare("SELECT u.id,EXISTS(SELECT 1 FROM password_credentials c WHERE c.user_id=u.id) AS has_password,(u.google_sub IS NOT NULL AND u.google_sub<>'') OR EXISTS(SELECT 1 FROM email_verifications v WHERE v.user_id=u.id) AS is_verified FROM users u WHERE lower(u.email)=?").bind(email).first();
     if (!account) return json({ error: "This email address is not registered. Please create an account first.", code: "ACCOUNT_NOT_REGISTERED" }, 404);
     if (!account.is_verified) return json({ error: "This account's email is not verified yet. Verify your email before requesting a password reset.", code: "EMAIL_NOT_VERIFIED" }, 409);
     if (!account.has_password) return json({ error: "This account uses Google sign-in and does not have a password to reset. Please continue with Google.", code: "GOOGLE_SIGN_IN_ONLY" }, 409);
