@@ -15,7 +15,7 @@ API keys, connected Gmail mailboxes, and private templates are user-scoped. One 
 
 1. Sign in at https://sendvanta.s-d.us.ci.
 2. Open **Gmail accounts** and connect a Gmail mailbox. The mailbox owner must complete Google's authorization.
-3. Open **API keys**, enter a descriptive name, and select **Create key**.
+3. Open **Email → Email API**, enter a descriptive name, and select **Create key**.
 4. Copy the generated `sv_live_...` key immediately. The full secret is displayed only once; Sendvanta stores its SHA-256 hash.
 5. Save it in your backend's secret manager or server environment variable, for example `SENDVANTA_API_KEY`.
 6. Never put the key in browser JavaScript, a mobile app bundle, a public repository, a URL, or a client-side environment variable.
