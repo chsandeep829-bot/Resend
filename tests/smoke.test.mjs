@@ -217,3 +217,18 @@ test("tap bubble and sound feedback are enabled across public pages", async () =
   const dashboard = await readFile(htmlPath, "utf8");
   assert.match(dashboard, /localStorage.getItem\("sendvanta_sound"\)!=="off"/);
 });
+
+test("project Authentication SDK supports Google and GitHub OAuth callbacks", async () => {
+  const sdk = await readFile(new URL("../public/sendvanta-auth.js", import.meta.url), "utf8");
+  assert.match(sdk, /getOAuthUrl\(provider/);
+  assert.match(sdk, /signInWithGoogle/);
+  assert.match(sdk, /signInWithGitHub/);
+  assert.match(sdk, /exchangeOAuthCode/);
+  assert.match(sdk, /completeOAuthRedirect/);
+  assert.match(worker, /\/v1\/auth\/oauth\/google\/callback/);
+  assert.match(worker, /\/v1\/auth\/oauth\/github\/callback/);
+  assert.match(worker, /DELETE FROM auth_oauth_states[\s\S]*RETURNING identity_id/);
+  assert.match(worker, /code_hash='processing'/);
+  const script = sdk.replace(/^export class/, "class");
+  assert.doesNotThrow(() => new Function(script));
+});
