@@ -4,7 +4,8 @@ const STATE_COOKIE = "__Host-resend_oauth";
 const TURNSTILE_COOKIE = "__Host-sendvanta_turnstile";
 const SESSION_TTL = 60 * 60 * 24 * 14;
 const SHORT_SESSION_TTL = 60 * 60 * 8;
-const PASSWORD_ITERATIONS = 310000;
+const PASSWORD_ITERATIONS = 100000;
+const PASSWORD_HASH_ROUNDS = 3;
 const RESET_TOKEN_TTL = 60 * 60;
 const ACCOUNT_DAILY_CAP = 500;
 const MILESTONE_STEP = 100;
@@ -59,13 +60,28 @@ async function constantTimeEqual(a, b) {
   return crypto.subtle.timingSafeEqual(left, right);
 }
 async function hashPassword(password, salt) {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: PASSWORD_ITERATIONS, hash: "SHA-256" }, key, 256);
-  return b64url(new Uint8Array(bits));
+  // Cloudflare Workers caps a single PBKDF2 deriveBits call at 100,000 iterations.
+  // Chain three domain-separated 100k rounds to retain a 300k-work password KDF.
+  let material = new TextEncoder().encode(password);
+  for (let round = 0; round < PASSWORD_HASH_ROUNDS; round++) {
+    const roundSalt = new Uint8Array(salt.length + 1);
+    roundSalt.set(salt);
+    roundSalt[salt.length] = round;
+    const key = await crypto.subtle.importKey("raw", material, "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: roundSalt, iterations: PASSWORD_ITERATIONS, hash: "SHA-256" }, key, 256);
+    material = new Uint8Array(bits);
+  }
+  return "pbkdf2-chain-v1$" + b64url(material);
 }
 async function verifyPassword(password, saltText, expectedHash) {
-  const actual = await hashPassword(password, fromB64url(saltText));
-  return constantTimeEqual(actual, expectedHash);
+  const salt = fromB64url(saltText);
+  if (expectedHash.startsWith("pbkdf2-chain-v1$")) {
+    return constantTimeEqual(await hashPassword(password, salt), expectedHash);
+  }
+  // Backward compatibility for existing single-round 100k hashes.
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: PASSWORD_ITERATIONS, hash: "SHA-256" }, key, 256);
+  return constantTimeEqual(b64url(new Uint8Array(bits)), expectedHash);
 }
 async function validTurnstileProof(request, env) {
   const proofCookie = cookieValue(request, TURNSTILE_COOKIE);
