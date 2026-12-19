@@ -745,7 +745,11 @@ async function handle(request, env) {
     const password = String(body.password || "");
     if (!/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(email) || email.length > 254) return json({ error:"Enter a valid email address." },400);
     if (password.length < 8 || password.length > 128) return json({ error:"Password must be 8 to 128 characters." },400);
-    if (!(await consumeAuthLimit(env,"project-auth:"+projectKey.project_id+":"+email,10,900))) return json({ error:"Too many authentication attempts. Try again later.",code:"RATE_LIMITED" },429);
+    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (!(await consumeAuthLimit(env,"project-auth-ip:"+projectKey.project_id+":"+await sha256(clientIp),60,900))
+      || !(await consumeAuthLimit(env,"project-auth:"+projectKey.project_id+":"+email,10,900))) {
+      return json({ error:"Too many authentication attempts. Try again later.",code:"RATE_LIMITED" },429);
+    }
     let identity = await env.DB.prepare("SELECT id,email,name,password_salt,password_hash,created_at FROM auth_identities WHERE project_id=? AND email=?").bind(projectKey.project_id,email).first();
     if (action === "signup") {
       if (identity) return json({ error:"An account with this email already exists." },409);
