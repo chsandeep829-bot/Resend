@@ -408,7 +408,7 @@ async function handle(request, env) {
     if (!(await systemEmailReady(env)).ready) return json({ error: "Transactional email is not ready. Please contact support." }, 503);
     let body; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
     const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
-    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error:"Enter a valid email address." },400);
     if (password.length < 10 || password.length > 128) return json({ error: "Password must be between 10 and 128 characters." }, 400);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (!await consumeAuthLimit(env, "register:" + await sha256(ip), 5, 3600)) return json({ error: "Too many attempts. Please try again later." }, 429);
