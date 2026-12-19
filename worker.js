@@ -281,6 +281,7 @@ async function getTemplateForUser(env, user, body) {
 }
 async function sendGmailMessage({user, accountId, to, subject, message, htmlMessage}, env, now) {
   const id = crypto.randomUUID();
+  let providerMessageId = null;
   // Expire abandoned reservations, then atomically reserve one of the 500 slots.
   await env.DB.prepare("UPDATE email_logs SET status='failed',error='Send reservation expired before provider confirmation.' WHERE status='pending' AND created_at<?").bind(now - 900).run();
   const reservation = await env.DB.prepare(
@@ -311,7 +312,8 @@ async function sendGmailMessage({user, accountId, to, subject, message, htmlMess
     });
     const result = await sent.json();
     if (!sent.ok) throw new Error(result.error?.message || "Gmail send failed. Check the selected Gmail mailbox authorization.");
-    await env.DB.prepare("UPDATE email_logs SET status='sent',provider_message_id=?,error=NULL WHERE id=? AND user_id=?").bind(result.id || null, id, user.id).run();
+    providerMessageId = result.id || null;
+    await env.DB.prepare("UPDATE email_logs SET status='sent',provider_message_id=?,error=NULL WHERE id=? AND user_id=?").bind(providerMessageId, id, user.id).run();
   } catch (error) {
     await env.DB.prepare("UPDATE email_logs SET status='failed',error=? WHERE id=? AND user_id=?").bind(String(error.message || "Gmail send failed.").slice(0, 500), id, user.id).run();
     throw error;
@@ -319,7 +321,7 @@ async function sendGmailMessage({user, accountId, to, subject, message, htmlMess
   const after = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now - 86400).first();
   const count = after?.n || 1;
   await createMilestoneNotification(user.id, accountId, count, env);
-  return { id, provider_message_id: null, account_id: accountId, sent_24h: count, limit: ACCOUNT_DAILY_CAP };
+  return { id, provider_message_id: providerMessageId, account_id: accountId, sent_24h: count, limit: ACCOUNT_DAILY_CAP };
 }
 
 async function handle(request, env) {
@@ -327,7 +329,7 @@ async function handle(request, env) {
   const redirectUri = url.origin + "/auth/google/callback";
   const now = Math.floor(Date.now() / 1000);
 
-  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET), account_verification_email_configured: Boolean(env.SENDVANTA_API_KEY), password_reset_email_configured: systemEmailConfigured(env), account_verification_email_configured: systemEmailConfigured(env), transactional_email_provider: env.RESEND_API_KEY && env.RESEND_FROM_EMAIL ? "resend" : env.SENDVANTA_API_KEY ? "sendvanta-gmail-fallback" : "not-configured" });
+  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET), account_verification_email_configured: systemEmailConfigured(env), password_reset_email_configured: systemEmailConfigured(env), transactional_email_provider: env.RESEND_API_KEY && env.RESEND_FROM_EMAIL ? "resend" : env.SENDVANTA_API_KEY ? "sendvanta-gmail-fallback" : "not-configured" });
 
   if (url.pathname === "/api/public-config" && request.method === "GET") {
     return json({ app_name: "Sendvanta", publisher: "Sandeep Developments", turnstile_site_key: env.TURNSTILE_SITE_KEY || "", turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET) });
