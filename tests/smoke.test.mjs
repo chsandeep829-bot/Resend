@@ -229,6 +229,6 @@ test("project Authentication SDK supports Google and GitHub OAuth callbacks", as
   assert.match(worker, /\/v1\/auth\/oauth\/github\/callback/);
   assert.match(worker, /DELETE FROM auth_oauth_states[\s\S]*RETURNING identity_id/);
   assert.match(worker, /code_hash='processing'/);
-  const script = sdk.replace(/^export class/, "class");
+  const script = sdk.replace("export class SendvantaAuth", "class SendvantaAuth");
   assert.doesNotThrow(() => new Function(script));
 });
