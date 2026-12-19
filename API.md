@@ -1,5 +1,7 @@
 # Sendvanta Email API
 
+Email API keys are managed under **Email → Email API** in the Sendvanta dashboard. Authentication project keys are separate; see [Authentication setup](AUTHENTICATION.md).
+
 **Production base URL:** https://sendvanta.s-d.us.ci  
 **Public send endpoint:** POST `/v1/emails` — full URL: `https://sendvanta.s-d.us.ci/v1/emails`
 
