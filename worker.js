@@ -77,17 +77,19 @@ async function validTurnstileProof(request, env) {
 }
 async function consumeAuthLimit(env, key, limit, windowSeconds) {
   const now = Math.floor(Date.now() / 1000);
-  const row = await env.DB.prepare("SELECT attempts,window_started_at,blocked_until FROM auth_rate_limits WHERE bucket_key=?").bind(key).first();
-  if (row?.blocked_until > now) return false;
-  if (!row || now - row.window_started_at >= windowSeconds) {
-    await env.DB.prepare("INSERT INTO auth_rate_limits(bucket_key,attempts,window_started_at,blocked_until) VALUES(?,1,?,0) ON CONFLICT(bucket_key) DO UPDATE SET attempts=1,window_started_at=excluded.window_started_at,blocked_until=0").bind(key, now).run();
-    return true;
-  }
-  if (row.attempts >= limit) {
+  // One atomic UPSERT prevents concurrent requests from overwriting each other's counters.
+  const row = await env.DB.prepare(
+    "INSERT INTO auth_rate_limits(bucket_key,attempts,window_started_at,blocked_until) VALUES(?,1,?,0) " +
+    "ON CONFLICT(bucket_key) DO UPDATE SET " +
+    "attempts=CASE WHEN auth_rate_limits.blocked_until>? THEN auth_rate_limits.attempts WHEN auth_rate_limits.window_started_at<=? THEN 1 ELSE auth_rate_limits.attempts+1 END, " +
+    "window_started_at=CASE WHEN auth_rate_limits.blocked_until>? THEN auth_rate_limits.window_started_at WHEN auth_rate_limits.window_started_at<=? THEN excluded.window_started_at ELSE auth_rate_limits.window_started_at END " +
+    "RETURNING attempts,blocked_until"
+  ).bind(key, now, now, now - windowSeconds, now, now - windowSeconds).first();
+  if (!row || row.blocked_until > now) return false;
+  if (row.attempts > limit) {
     await env.DB.prepare("UPDATE auth_rate_limits SET blocked_until=? WHERE bucket_key=?").bind(now + windowSeconds, key).run();
     return false;
   }
-  await env.DB.prepare("UPDATE auth_rate_limits SET attempts=attempts+1 WHERE bucket_key=?").bind(key).run();
   return true;
 }
 function renderSystemEmailTemplate(source, variables, html = false) {
@@ -97,22 +99,35 @@ function renderSystemEmailTemplate(source, variables, html = false) {
     return html ? escapeTemplateHtml(value) : value;
   });
 }
+function systemEmailConfigured(env) {
+  return Boolean((env.RESEND_API_KEY && env.RESEND_FROM_EMAIL) || env.SENDVANTA_API_KEY);
+}
 async function sendSystemEmail(templateKey, email, variables, env) {
-  if (!env.SENDVANTA_API_KEY) throw new Error("Sendvanta API key is not configured.");
-  // Invoke the same public Sendvanta API route inside this Worker. This avoids
-  // a fragile HTTP loopback through the production hostname while preserving
-  // API-key authentication, template rendering, mailbox selection and Gmail send.
+  // Prefer a dedicated transactional provider so account verification and
+  // password reset do not depend on a customer workspace/API key/Gmail mailbox.
+  if (env.RESEND_API_KEY && env.RESEND_FROM_EMAIL) {
+    const template = await getTemplateForUser(env, null, { template_key: templateKey });
+    if (!template) throw new Error("Built-in transactional email template is missing: " + templateKey);
+    const subject = renderTemplateString(template.subject, variables).trim();
+    const text = renderTemplateString(template.text_body || "", variables).trim();
+    const html = template.html_body ? renderTemplateString(template.html_body, variables, true) : undefined;
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: env.RESEND_FROM_EMAIL, to: [email], subject, text, ...(html ? { html } : {}) })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = result.message || result.error?.message || result.error || "Resend rejected the transactional email.";
+      throw new Error(String(detail).slice(0, 300));
+    }
+    return { id: result.id || null, provider: "resend" };
+  }
+  if (!env.SENDVANTA_API_KEY) throw new Error("Transactional email is not configured. Set RESEND_API_KEY and RESEND_FROM_EMAIL.");
   const internalRequest = new Request(new URL("/v1/emails", env.APP_BASE_URL || "https://sendvanta.s-d.us.ci"), {
     method: "POST",
-    headers: {
-      Authorization: "Bearer " + env.SENDVANTA_API_KEY,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      to: email,
-      template_key: templateKey,
-      variables
-    })
+    headers: { Authorization: "Bearer " + env.SENDVANTA_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ to: email, template_key: templateKey, variables })
   });
   const response = await handle(internalRequest, env);
   const result = await response.json().catch(() => ({}));
@@ -265,30 +280,46 @@ async function getTemplateForUser(env, user, body) {
   return null;
 }
 async function sendGmailMessage({user, accountId, to, subject, message, htmlMessage}, env, now) {
-  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now-86400).first();
-  const sentCount = recent?.n || 0;
-  if (sentCount >= ACCOUNT_DAILY_CAP) throw Object.assign(new Error("Mailbox reached the 500 successful-send rolling 24-hour app safety cap."), {code:"ACCOUNT_LIMIT_REACHED"});
-  const id=crypto.randomUUID();
-  const access=await accessTokenFor(accountId,user.id,env);
-  const headers=["To: "+to,"Subject: "+subject,"MIME-Version: 1.0"];
-  let mime;
-  if (htmlMessage) {
-    const boundary = "sendvanta_" + crypto.randomUUID().replace(/-/g, "");
-    headers.push("Content-Type: multipart/alternative; boundary=" + boundary);
-    mime = headers.join("\r\n") + "\r\n\r\n--" + boundary + "\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" + (message || "") + "\r\n--" + boundary + "\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" + htmlMessage + "\r\n--" + boundary + "--";
-  } else {
-    headers.push("Content-Type: text/plain; charset=UTF-8");
-    mime = headers.join("\r\n") + "\r\n\r\n" + message;
+  const id = crypto.randomUUID();
+  // Expire abandoned reservations, then atomically reserve one of the 500 slots.
+  await env.DB.prepare("UPDATE email_logs SET status='failed',error='Send reservation expired before provider confirmation.' WHERE status='pending' AND created_at<?").bind(now - 900).run();
+  const reservation = await env.DB.prepare(
+    "INSERT INTO email_logs(id,user_id,recipient,subject,status,provider_message_id,error,created_at,account_id) " +
+    "SELECT ?,?,?,?,'pending',NULL,NULL,?,? WHERE " +
+    "(SELECT COUNT(*) FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status IN ('sent','pending')) < ?"
+  ).bind(id, user.id, to, subject, now, accountId, user.id, accountId, now - 86400, ACCOUNT_DAILY_CAP).run();
+  if (!reservation.meta?.changes) {
+    throw Object.assign(new Error("Mailbox reached the 500 successful-or-in-progress send rolling 24-hour app safety cap."), { code: "ACCOUNT_LIMIT_REACHED" });
   }
-  const raw=b64url(new TextEncoder().encode(mime));
-  const sent=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({raw})});
-  const result=await sent.json();
-  if(!sent.ok) throw new Error(result.error?.message || "Gmail send failed. Check the selected Gmail mailbox authorization.");
-  await env.DB.prepare("INSERT INTO email_logs(id,user_id,recipient,subject,status,provider_message_id,error,created_at,account_id) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,user.id,to,subject,"sent",result.id||null,null,now,accountId).run();
-  const after=await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id,accountId,now-86400).first();
-  const count=after?.n||sentCount+1;
-  await createMilestoneNotification(user.id,accountId,count,env);
-  return {id,provider_message_id:result.id||null,account_id:accountId,sent_24h:count,limit:ACCOUNT_DAILY_CAP};
+  try {
+    const access = await accessTokenFor(accountId, user.id, env);
+    const headers = ["To: " + to, "Subject: " + subject, "MIME-Version: 1.0"];
+    let mime;
+    if (htmlMessage) {
+      const boundary = "sendvanta_" + crypto.randomUUID().replace(/-/g, "");
+      headers.push("Content-Type: multipart/alternative; boundary=" + boundary);
+      mime = headers.join("\r\n") + "\r\n\r\n--" + boundary + "\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" + (message || "") + "\r\n--" + boundary + "\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" + htmlMessage + "\r\n--" + boundary + "--";
+    } else {
+      headers.push("Content-Type: text/plain; charset=UTF-8");
+      mime = headers.join("\r\n") + "\r\n\r\n" + message;
+    }
+    const raw = b64url(new TextEncoder().encode(mime));
+    const sent = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
+      body: JSON.stringify({ raw })
+    });
+    const result = await sent.json();
+    if (!sent.ok) throw new Error(result.error?.message || "Gmail send failed. Check the selected Gmail mailbox authorization.");
+    await env.DB.prepare("UPDATE email_logs SET status='sent',provider_message_id=?,error=NULL WHERE id=? AND user_id=?").bind(result.id || null, id, user.id).run();
+  } catch (error) {
+    await env.DB.prepare("UPDATE email_logs SET status='failed',error=? WHERE id=? AND user_id=?").bind(String(error.message || "Gmail send failed.").slice(0, 500), id, user.id).run();
+    throw error;
+  }
+  const after = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now - 86400).first();
+  const count = after?.n || 1;
+  await createMilestoneNotification(user.id, accountId, count, env);
+  return { id, provider_message_id: null, account_id: accountId, sent_24h: count, limit: ACCOUNT_DAILY_CAP };
 }
 
 async function handle(request, env) {
@@ -296,7 +327,7 @@ async function handle(request, env) {
   const redirectUri = url.origin + "/auth/google/callback";
   const now = Math.floor(Date.now() / 1000);
 
-  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET), account_verification_email_configured: Boolean(env.SENDVANTA_API_KEY), password_reset_email_configured: Boolean(env.SENDVANTA_API_KEY) });
+  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET), account_verification_email_configured: Boolean(env.SENDVANTA_API_KEY), password_reset_email_configured: systemEmailConfigured(env), account_verification_email_configured: systemEmailConfigured(env), transactional_email_provider: env.RESEND_API_KEY && env.RESEND_FROM_EMAIL ? "resend" : env.SENDVANTA_API_KEY ? "sendvanta-gmail-fallback" : "not-configured" });
 
   if (url.pathname === "/api/public-config" && request.method === "GET") {
     return json({ app_name: "Sendvanta", publisher: "Sandeep Developments", turnstile_site_key: env.TURNSTILE_SITE_KEY || "", turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET) });
@@ -336,7 +367,7 @@ async function handle(request, env) {
 
   if (url.pathname === "/api/auth/register" && request.method === "POST") {
     if (!env.DB || !env.SESSION_SECRET || !await validTurnstileProof(request, env)) return json({ error: "Complete the security check and try again." }, 403);
-    if (!env.SENDVANTA_API_KEY) return json({ error: "Sendvanta email delivery is not configured yet. Please contact support." }, 503);
+    if (!systemEmailConfigured(env)) return json({ error: "Transactional email is not configured yet. Please contact support." }, 503);
     let body; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
     const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
@@ -393,7 +424,7 @@ async function handle(request, env) {
 
   if (url.pathname === "/api/auth/forgot-password" && request.method === "POST") {
     if (!env.DB || !env.SESSION_SECRET || !await validTurnstileProof(request, env)) return json({ error: "Complete the security check and try again." }, 403);
-    if (!env.SENDVANTA_API_KEY) return json({ error: "Password reset email is not configured yet. Please contact support." }, 503);
+    if (!systemEmailConfigured(env)) return json({ error: "Password reset email is not configured yet. Please contact support." }, 503);
     let body; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
     const email = String(body.email || "").trim().toLowerCase();
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
@@ -730,41 +761,23 @@ async function handle(request, env) {
 
   if (url.pathname === "/api/test-email" && request.method === "POST") {
     const user = await sessionUser(request, env);
-    if (!user) return json({ error: "Connect Gmail before sending." }, 401);
+    if (!user) return json({ error: "Sign in required." }, 401);
     let body;
     try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
-    if (Object.prototype.hasOwnProperty.call(body,"from") || Object.prototype.hasOwnProperty.call(body,"from_email")) return json({error:"Custom From is not supported. Email is sent from the selected Gmail mailbox."},400);
+    if (Object.prototype.hasOwnProperty.call(body, "from") || Object.prototype.hasOwnProperty.call(body, "from_email")) return json({ error: "Custom From is not supported. Email is sent from the selected Gmail mailbox." }, 400);
     const to = String(body.to || "").trim();
     const subject = String(body.subject || "").trim();
     const message = String(body.body || "").trim();
-    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || /[\r\n]/.test(to) || !subject || /[\r\n]/.test(subject) || !message || subject.length > 200 || message.length > 20000) return json({ error: "Enter a valid recipient, subject (max 200 chars) and message (max 20,000 chars)." }, 400);
+    if (!/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(to) || /[\\r\\n]/.test(to) || !subject || /[\\r\\n]/.test(subject) || !message || subject.length > 200 || message.length > 20000) return json({ error: "Enter a valid recipient, subject (max 200 chars) and message (max 20,000 chars)." }, 400);
     const accounts = await accountRows(user, env);
     const settings = await env.DB.prepare("SELECT selected_account_id FROM workspace_settings WHERE user_id=?").bind(user.id).first();
     const accountId = String(body.account_id || settings?.selected_account_id || accounts.find(a => a.is_primary)?.id || accounts[0]?.id || "");
-    const account = accounts.find(a => a.id === accountId);
-    if (!account) return json({ error: "Connect and select a Gmail account first.", connect_account: true }, 409);
-    const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now - 86400).first();
-    const sentCount = recent?.n || 0;
-    if (sentCount >= ACCOUNT_DAILY_CAP) {
-      return json({ error: "This Gmail account reached the app's 500-email rolling 24-hour safety cap. Connect another account and select it manually if its use is permitted by Google.", code: "ACCOUNT_LIMIT_REACHED", connect_account: true, account_id: accountId, sent_24h: sentCount, limit: ACCOUNT_DAILY_CAP }, 429);
-    }
-    const id = crypto.randomUUID();
+    if (!accounts.some(account => account.id === accountId)) return json({ error: "Connect and select a Gmail account first.", connect_account: true }, 409);
     try {
-      const access = await accessTokenFor(accountId, user.id, env);
-      const mime = "To: " + to + "\r\nSubject: " + subject + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + message;
-      const raw = b64url(new TextEncoder().encode(mime));
-      const sent = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" }, body: JSON.stringify({ raw }) });
-      const result = await sent.json();
-      if (!sent.ok) throw new Error(result.error?.message || "Gmail send failed.");
-      await env.DB.prepare("INSERT INTO email_logs(id,user_id,recipient,subject,status,provider_message_id,error,created_at,account_id) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,user.id,to,subject,"sent",result.id || null,null,now,accountId).run();
-      const after = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_logs WHERE user_id=? AND account_id=? AND created_at>? AND status='sent'").bind(user.id, accountId, now - 86400).first();
-      const count = after?.n || sentCount + 1;
-      const prefs = await env.DB.prepare("SELECT email_milestone_notifications FROM workspace_settings WHERE user_id=?").bind(user.id).first();
-      if (prefs?.email_milestone_notifications !== 0) await createMilestoneNotification(user.id, accountId, count, env);
-      return json({ ok: true, id, provider_message_id: result.id || null, account_id: accountId, sent_24h: count, limit: ACCOUNT_DAILY_CAP, milestone: count >= MILESTONE_STEP && count % MILESTONE_STEP === 0 ? count : null, connect_account: count >= ACCOUNT_DAILY_CAP });
-    } catch (e) {
-      await env.DB.prepare("INSERT INTO email_logs(id,user_id,recipient,subject,status,provider_message_id,error,created_at,account_id) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,user.id,to,subject,"failed",null,e.message.slice(0,500),now,accountId).run();
-      return json({ error: e.message }, 502);
+      const data = await sendGmailMessage({ user, accountId, to, subject, message, htmlMessage: null }, env, now);
+      return json({ ok: true, ...data });
+    } catch (error) {
+      return json({ error: error.message, code: error.code || "SEND_FAILED" }, error.code === "ACCOUNT_LIMIT_REACHED" ? 429 : 502);
     }
   }
 
