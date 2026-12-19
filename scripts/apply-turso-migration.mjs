@@ -8,6 +8,8 @@ const client = createClient({ url, authToken });
 try {
   const sql = await readFile(new URL("../migrations/0007_turso_sendvanta_isolated.sql", import.meta.url), "utf8");
   await client.executeMultiple(sql);
+  const authProjectsSql = await readFile(new URL("../migrations/0008_auth_projects.sql", import.meta.url), "utf8");
+  await client.executeMultiple(authProjectsSql);
   const rateLimitColumns = await client.execute("PRAGMA table_info(sv_auth_rate_limits)");
   if (!rateLimitColumns.rows.some((row) => row.name === "blocked_until")) {
     await client.execute("ALTER TABLE sv_auth_rate_limits ADD COLUMN blocked_until INTEGER NOT NULL DEFAULT 0");
