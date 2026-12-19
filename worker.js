@@ -596,6 +596,63 @@ async function handle(request, env) {
   }
 
 
+
+  // Public project-scoped Email/Password Authentication API.
+  if (url.pathname.startsWith("/v1/auth/")) {
+    if (request.method !== "POST" && url.pathname !== "/v1/auth/me") {
+      return json({ error:"Method not allowed.", code:"METHOD_NOT_ALLOWED" },405,{ Allow:"POST, OPTIONS" });
+    }
+    const authHeader = request.headers.get("Authorization") || "";
+    const keyMatch = authHeader.match(/^Bearer (sv_auth_[A-Za-z0-9_-]{40,})$/);
+    if (!keyMatch) return json({ error:"A valid project API key is required." },401);
+    const keyHash = await sha256(keyMatch[1]);
+    const projectKey = await env.DB.prepare(
+      "SELECT k.id,k.project_id,p.name FROM auth_project_keys k JOIN auth_projects p ON p.id=k.project_id WHERE k.key_hash=? AND k.revoked_at IS NULL"
+    ).bind(keyHash).first();
+    if (!projectKey) return json({ error:"Invalid or revoked project API key." },401);
+    const origin = request.headers.get("Origin");
+    if (!origin) return json({ error:"Origin header is required." },403);
+    let originHost;
+    try { const parsedOrigin = new URL(origin); if (parsedOrigin.protocol !== "https:" && parsedOrigin.hostname !== "localhost") throw new Error(); originHost = parsedOrigin.hostname.toLowerCase(); }
+    catch { return json({ error:"A valid HTTPS application origin is required." },403); }
+    const allowed = await env.DB.prepare("SELECT 1 AS ok FROM auth_project_domains WHERE project_id=? AND domain=?").bind(projectKey.project_id,originHost).first();
+    if (!allowed) return json({ error:"This application domain is not authorized for the project." },403);
+    await env.DB.prepare("UPDATE auth_project_keys SET last_used_at=? WHERE id=?").bind(now,projectKey.id).run();
+    const settings = await env.DB.prepare("SELECT email_password_enabled FROM auth_project_settings WHERE project_id=?").bind(projectKey.project_id).first();
+    if (!settings || !settings.email_password_enabled) return json({ error:"Email/Password sign-in is disabled for this project." },403);
+    let body = {};
+    if (request.method === "POST") { try { body = await request.json(); } catch { return json({ error:"Invalid JSON body." },400); } }
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    if (!/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(email) || email.length > 254) return json({ error:"Enter a valid email address." },400);
+    if (password.length < 8 || password.length > 128) return json({ error:"Password must be 8 to 128 characters." },400);
+    const action = url.pathname.slice("/v1/auth/".length);
+    if (action !== "signup" && action !== "login") return json({ error:"Authentication endpoint not found." },404);
+    if (!(await consumeAuthLimit(env,"project-auth:"+projectKey.project_id+":"+email,10,900))) return json({ error:"Too many authentication attempts. Try again later.",code:"RATE_LIMITED" },429);
+    let identity = await env.DB.prepare("SELECT id,email,name,password_salt,password_hash,created_at FROM auth_identities WHERE project_id=? AND email=?").bind(projectKey.project_id,email).first();
+    if (action === "signup") {
+      if (identity) return json({ error:"An account with this email already exists." },409);
+      const id = crypto.randomUUID(), salt = b64url(crypto.getRandomValues(new Uint8Array(16)));
+      const passwordHash = await hashPassword(password,fromB64url(salt));
+      const name = String(body.name || "").trim().slice(0,120);
+      await env.DB.prepare("INSERT INTO auth_identities(id,project_id,email,name,password_salt,password_hash,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(id,projectKey.project_id,email,name,salt,passwordHash,now,now).run();
+      identity = { id,email,name,created_at:now };
+    } else {
+      if (!identity || !identity.password_hash || !(await verifyPassword(password,identity.password_salt,identity.password_hash))) return json({ error:"Email or password is incorrect." },401);
+    }
+    const rawToken = "svs_"+b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const expiresAt = now + 60*60*24*30;
+    await env.DB.prepare("INSERT INTO auth_identity_sessions(id,project_id,identity_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),projectKey.project_id,identity.id,await sha256(rawToken),now,expiresAt).run();
+    return json({ ok:true, token:rawToken, token_type:"Bearer", expires_at:expiresAt, user:{ id:identity.id,email:identity.email,name:identity.name || "" } },action==="signup"?201:200);
+  }
+  if (url.pathname === "/v1/auth/me" && request.method === "GET") {
+    const token = (request.headers.get("Authorization") || "").match(/^Bearer (svs_[A-Za-z0-9_-]{40,})$/)?.[1];
+    if (!token) return json({ error:"A valid session Bearer token is required." },401);
+    const session = await env.DB.prepare("SELECT i.id,i.email,i.name,s.expires_at FROM auth_identity_sessions s JOIN auth_identities i ON i.id=s.identity_id AND i.project_id=s.project_id WHERE s.token_hash=? AND s.project_id=(SELECT project_id FROM auth_project_keys WHERE key_hash=? AND revoked_at IS NULL) AND s.expires_at>?").bind(await sha256(token),await sha256((request.headers.get("X-Sendvanta-Project-Key") || "")),now).first();
+    if (!session) return json({ error:"Session is invalid or expired." },401);
+    return json({ user:{ id:session.id,email:session.email,name:session.name || "" },expires_at:session.expires_at });
+  }
+
   // Project-scoped Authentication management. Every operation is scoped to
   // the signed-in owner; project secrets are stored only as SHA-256 hashes.
   if (url.pathname === "/api/auth/projects" && request.method === "GET") {
