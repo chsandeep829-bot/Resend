@@ -135,17 +135,17 @@ Required template variables: `user_email` and `reset_url`. The `reset_url` must 
 
 ### Sendvanta website's own Forgot Password and Account Verification
 
-Sendvanta's own registration-verification and Forgot Password flows use the **Sendvanta Email API**. They do not use Resend.
+Sendvanta's own account-verification and password-reset emails use the **Resend transactional email provider** when configured. This is separate from the public `/v1/emails` API, which sends through the Gmail mailbox owned by the API-key user.
 
-Configure the GitHub repository **Settings → Secrets and variables → Actions → Secrets**:
+Configure these GitHub Actions repository secrets:
 
-- `SENDVANTA_API_KEY`: the `sv_live_...` API key created in your Sendvanta account.
+- `RESEND_API_KEY`: a Resend API key with permission to send email.
+- `RESEND_FROM_EMAIL`: a sender identity/domain verified in Resend, for example `Sendvanta <no-reply@your-domain.com>`.
 
-The Sendvanta account that owns this API key must have at least one Gmail mailbox connected and selected/default in **Gmail accounts**. The website's verification and reset emails are sent through that mailbox. The deployment workflow syncs this secret to the Cloudflare Worker, and the health endpoint checks that it is configured.
+The deployment workflow syncs both values to the Cloudflare Worker. The health endpoint reports whether transactional email is configured. If Resend is not configured, the optional legacy `SENDVANTA_API_KEY` fallback can be used, but its owner must have a connected Gmail mailbox; Resend is recommended to avoid that account dependency.
 
-Sendvanta creates and validates its own one-time verification/reset tokens. It sends the `confirm_registration` template with `verify_url` and `user_email`, and the `password_reset` template with `reset_url` and `user_email`, by calling its own `POST /v1/emails` endpoint. Token validation, expiry, email verification, and password changes remain controlled by the website.
+Sendvanta creates and validates its own one-time verification/reset tokens. It sends the `confirm_registration` template with `verify_url` and `user_email`, and the `password_reset` template with `reset_url` and `user_email`. Token validation, expiry, email verification, and password changes remain controlled by the website.
 
-**Important:** the API key is user-scoped. It can only send through Gmail mailboxes connected to the Sendvanta user who owns that key. If no eligible Gmail mailbox is connected, Sendvanta returns a delivery error; connect and select a Gmail mailbox for the API-key owner.
 ---
 
 ## 7. Send using a private template
