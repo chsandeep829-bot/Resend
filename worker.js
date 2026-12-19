@@ -468,15 +468,16 @@ async function handle(request, env) {
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (!await consumeAuthLimit(env, "reset-ip-email:" + await sha256(ip + "|" + email), 5, 300) || !await consumeAuthLimit(env, "reset-email:" + await sha256(email), 5, 300)) return json({ error: "Too many requests. Please try again later." }, 429);
-    const user = await env.DB.prepare("SELECT u.id FROM users u JOIN password_credentials c ON c.user_id=u.id JOIN email_verifications v ON v.user_id=u.id WHERE lower(u.email)=?").bind(email).first();
-    if (user) {
-      const token = b64url(crypto.getRandomValues(new Uint8Array(32))), tokenHash = await sha256(token), created = Math.floor(Date.now() / 1000);
-      await env.DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=?").bind(user.id).run();
-      await env.DB.prepare("INSERT INTO password_reset_tokens(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(tokenHash, user.id, created + RESET_TOKEN_TTL, created).run();
-      try { await sendPasswordResetEmail(email, token, env, env.APP_BASE_URL || url.origin); }
-      catch (e) { await env.DB.prepare("DELETE FROM password_reset_tokens WHERE token_hash=?").bind(tokenHash).run(); console.error("password_reset_delivery_failed", { message: e.message }); const detail = String(e.message || "Unknown email delivery error").replace(/[\r\n]/g, " ").slice(0, 240); return json({ error: "Password reset email delivery failed: " + detail }, 502); }
-    }
-    return json({ ok: true, message: "If an account exists for that email, a password reset link has been sent." });
+    const account = await env.DB.prepare("SELECT u.id,EXISTS(SELECT 1 FROM password_credentials c WHERE c.user_id=u.id) AS has_password,EXISTS(SELECT 1 FROM email_verifications v WHERE v.user_id=u.id) AS is_verified FROM users u WHERE lower(u.email)=?").bind(email).first();
+    if (!account) return json({ error: "This email address is not registered. Please create an account first.", code: "ACCOUNT_NOT_REGISTERED" }, 404);
+    if (!account.is_verified) return json({ error: "This account's email is not verified yet. Verify your email before requesting a password reset.", code: "EMAIL_NOT_VERIFIED" }, 409);
+    if (!account.has_password) return json({ error: "This account uses Google sign-in and does not have a password to reset. Please continue with Google.", code: "GOOGLE_SIGN_IN_ONLY" }, 409);
+    const token = b64url(crypto.getRandomValues(new Uint8Array(32))), tokenHash = await sha256(token), created = Math.floor(Date.now() / 1000);
+    await env.DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=?").bind(account.id).run();
+    await env.DB.prepare("INSERT INTO password_reset_tokens(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(tokenHash, account.id, created + RESET_TOKEN_TTL, created).run();
+    try { await sendPasswordResetEmail(email, token, env, env.APP_BASE_URL || url.origin); }
+    catch (e) { await env.DB.prepare("DELETE FROM password_reset_tokens WHERE token_hash=?").bind(tokenHash).run(); console.error("password_reset_delivery_failed", { message: e.message }); const detail = String(e.message || "Unknown email delivery error").replace(/[\r\n]/g, " ").slice(0, 240); return json({ error: "Password reset email delivery failed: " + detail }, 502); }
+    return json({ ok: true, message: "Password reset email sent." });
   }
 
   if (url.pathname === "/api/auth/reset-password" && request.method === "POST") {
@@ -550,10 +551,18 @@ async function handle(request, env) {
         if (owner && owner.id !== userId) throw new Error("This Google identity is already the sign-in owner of another workspace.");
       } else {
         const existing = await env.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(info.sub).first();
-        const emailOwner = await env.DB.prepare("SELECT id FROM users WHERE lower(email)=?").bind(info.email.toLowerCase()).first();
-        if (!existing && emailOwner) throw new Error("An account already exists for this email. Sign in with your email and password, then connect Gmail from Settings.");
-        userId = existing?.id || crypto.randomUUID();
-        await env.DB.prepare("INSERT INTO users(id,google_sub,email,name,picture,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,name=excluded.name,picture=excluded.picture,updated_at=excluded.updated_at").bind(userId, info.sub, info.email, info.name || "", info.picture || "", now, now).run();
+        const emailOwner = await env.DB.prepare("SELECT id,google_sub FROM users WHERE lower(email)=?").bind(info.email.toLowerCase()).first();
+        if (!existing && emailOwner && emailOwner.google_sub && !String(emailOwner.google_sub).startsWith("password:")) {
+          throw new Error("This email is already linked to a different Google identity. Sign in with the linked Google account.");
+        }
+        userId = existing?.id || emailOwner?.id || crypto.randomUUID();
+        if (emailOwner && !existing) {
+          // Google confirms ownership of this email; link it to the existing account.
+          await env.DB.prepare("UPDATE users SET google_sub=?,name=CASE WHEN name='' THEN ? ELSE name END,picture=CASE WHEN picture='' THEN ? ELSE picture END,updated_at=? WHERE id=?")
+            .bind(info.sub, info.name || "", info.picture || "", now, userId).run();
+        } else {
+          await env.DB.prepare("INSERT INTO users(id,google_sub,email,name,picture,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,name=excluded.name,picture=excluded.picture,updated_at=excluded.updated_at").bind(userId, info.sub, info.email, info.name || "", info.picture || "", now, now).run();
+        }
       }
       const existingAccount = await env.DB.prepare("SELECT id,user_id,encrypted_refresh_token FROM gmail_accounts WHERE google_sub=?").bind(info.sub).first();
       if (existingAccount && existingAccount.user_id !== userId) throw new Error("This Gmail account is already connected to another workspace.");
