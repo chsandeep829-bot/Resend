@@ -43,7 +43,7 @@ jobs:
               }
             }
             console.log("TURSO_SCHEMA_END");
-            const required = ["users","sessions","oauth_tokens","gmail_accounts","email_logs","api_keys","sender_domains","email_templates","contacts","password_credentials","password_reset_tokens","auth_rate_limits","email_verifications","email_verification_tokens","system_email_templates","notifications","workspace_settings"];
+            const required = ["sv_users","sv_sessions","sv_oauth_tokens","sv_gmail_accounts","sv_email_logs","sv_api_keys","sv_email_templates","sv_contacts","sv_password_credentials","sv_password_reset_tokens","sv_auth_rate_limits","sv_email_verifications","sv_email_verification_tokens","sv_system_email_templates","sv_notifications","sv_workspace_settings"];
             const present = new Set(tables.rows.map(row => String(row.name)));
             const missing = required.filter(name => !present.has(name));
             console.log("REQUIRED_TABLES_PRESENT " + (required.length - missing.length) + "/" + required.length);
