@@ -358,6 +358,7 @@ async function sendGmailMessage({user, accountId, to, subject, message, htmlMess
 
 async function handle(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === "/v1/emails/") url.pathname = "/v1/emails";
   const redirectUri = url.origin + "/auth/google/callback";
   const now = Math.floor(Date.now() / 1000);
 
@@ -760,6 +761,9 @@ async function handle(request, env) {
     try { return json({ok:true,data:await sendGmailMessage({user,accountId,to,subject,message,htmlMessage},env,now)}); }
     catch(e) { return json({error:e.message,code:e.code||"SEND_FAILED"},e.code==="ACCOUNT_LIMIT_REACHED"?429:502); }
   }
+  if (url.pathname === "/v1/emails" && request.method !== "POST") {
+    return json({ error: "Method not allowed. Use POST /v1/emails.", code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "POST, OPTIONS" });
+  }
   if (url.pathname === "/v1/emails" && request.method === "POST") {
     const user=await apiKeyUser(request,env);if(!user)return json({error:"A valid Sendvanta Bearer API key is required."},401);
     let body;try{body=await request.json()}catch{return json({error:"Invalid JSON body."},400)}
@@ -825,13 +829,42 @@ async function handle(request, env) {
   return env.ASSETS.fetch(request);
 }
 export default { async fetch(request, env) {
+  const requestUrl = new URL(request.url);
+  const routePath = requestUrl.pathname.replace(/\\/+$/, "") || "/";
+  const isEmailsApi = routePath === "/v1/emails";
+  const corsHeaders = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin"
+  };
+  if (isEmailsApi && request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
   let db;
   try {
     db = createTursoDb(env);
-    return await handle(request, { ...env, DB: db });
+    const normalizedRequest = routePath !== requestUrl.pathname
+      ? new Request(new URL(routePath + requestUrl.search, requestUrl), request)
+      : request;
+    const response = await handle(normalizedRequest, { ...env, DB: db });
+    if (isEmailsApi) {
+      const headers = new Headers(response.headers);
+      for (const [name, value] of Object.entries(corsHeaders)) headers.set(name, value);
+      if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json; charset=utf-8");
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    }
+    return response;
   } catch (error) {
-    console.error("request_failed", { message: error?.message || "unknown", path: new URL(request.url).pathname });
-    return json({ error: "Internal server error." }, 500);
+    console.error("request_failed", { message: error?.message || "unknown", path: requestUrl.pathname });
+    const response = json({ error: "Internal server error.", code: "INTERNAL_ERROR" }, 500);
+    if (isEmailsApi) {
+      const headers = new Headers(response.headers);
+      for (const [name, value] of Object.entries(corsHeaders)) headers.set(name, value);
+      return new Response(response.body, { status: 500, headers });
+    }
+    return response;
   } finally {
     db?.close();
   }
