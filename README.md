@@ -57,9 +57,15 @@ Each signed-in user can create, edit, list and delete their own plain-text templ
 
 ## Full API documentation
 
-See [API.md](API.md) for complete setup, authentication, endpoint details, request examples, template variables, responses, errors, and usage limits. The signed-in dashboard's **API keys** page also includes the documentation with a **Copy full documentation** button.
+See [API.md](API.md) for complete setup, authentication, endpoint details, request examples, template variables, responses, errors, and usage limits. The signed-in dashboard's **Email → Email API** page also includes the documentation with a **Copy full documentation** button.
+
+## Authentication API
+
+See [AUTHENTICATION.md](AUTHENTICATION.md) for project setup, SDK integration, Email/Password, Google and GitHub sign-in, sessions, errors, and security notes.
 
 ## Email API
+
+Email API key management is located under **Email → Email API** in the dashboard. Authentication project keys are separate and must not be used as Email API keys.
 
 Create an API key in the signed-in workspace. The raw key is displayed only once; Sendvanta stores only its SHA-256 hash. Keys are scoped to their owner.
 
