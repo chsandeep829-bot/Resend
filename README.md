@@ -13,7 +13,7 @@ Sendvanta is a multi-user email workspace built on Cloudflare Workers, Workers S
 
 ## Authentication and access control
 
-- Google OAuth sign-in and email/password registration/sign-in.
+- Google OAuth sign-in and email/password registration/sign-in for the Sendvanta workspace. Project Authentication also supports Google, GitHub, and email/password sign-in through the browser SDK.
 - New email/password accounts must verify ownership of their email address.
 - Passwords use PBKDF2-SHA-256 with per-user random salts.
 - Password reset links are single-use and expire after one hour.
@@ -140,7 +140,7 @@ Secrets:
 
 The Resend API key and sender are application-wide configuration. Individual users do not enter provider credentials.
 
-Google OAuth must authorize the exact production callback above. Gmail's `gmail.send` scope may require Google's OAuth verification before unrestricted public use.
+Google OAuth must authorize both the existing workspace callback above and the project Authentication callback `https://sendvanta.s-d.us.ci/v1/auth/oauth/google/callback`. Project GitHub OAuth uses `https://sendvanta.s-d.us.ci/v1/auth/oauth/github/callback`. Add the project Google callback to the same Google OAuth client before enabling Google for a project. Gmail's `gmail.send` scope may require Google's OAuth verification before unrestricted public use.
 
 ## Cloudflare and database
 
