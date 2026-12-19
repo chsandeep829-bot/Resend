@@ -375,6 +375,7 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
 
 <section class="page" id="authProjects">
  <div class="heading"><div><div class="eyebrow">AUTHENTICATION / PROJECTS</div><h1>Authentication projects.</h1><p class="sub">Create isolated projects and manage sign-in providers, authorized domains and project API keys.</p></div></div>
+ <article class="card section"><div class="switchrow"><div><h2 class="section-title">Authentication setup guide</h2><p class="hint">Integrate Email/Password, Google and GitHub sign-in into your own website or app.</p></div><a class="btn gold" href="/AUTHENTICATION.md" target="_blank" rel="noopener">Read setup docs →</a></div></article>
  <article class="card">
   <div class="switchrow"><div><h2 class="section-title">Your projects</h2><p class="hint">Each project has its own provider settings, domain allowlist and API credentials.</p></div><div class="form-actions"><input id="authProjectName" maxlength="80" placeholder="New project name" aria-label="New project name"><button class="btn dark" id="createAuthProjectButton" type="button">＋ Create project</button></div></div>
   <div id="authProjectList" class="empty">Loading projects…</div>
@@ -395,7 +396,7 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
    <div id="authDomainList" class="section empty">No authorized domains yet.</div>
   </article>
   <article class="card section">
-   <h3 class="section-title">Project API keys</h3><p class="hint">Create a project credential for your integration. The full secret is shown once; store it securely on your server, never in public browser code.</p>
+   <h3 class="section-title">Project API keys</h3><p class="hint">Create a publishable project key for the Authentication SDK. It is visible to browser users; use a backend proxy if your app requires stronger key protection. This is not your Email API key.</p>
    <div class="form-actions"><input id="authProjectKeyName" placeholder="Production app" maxlength="80" aria-label="Project API key name"><button class="btn dark" id="createAuthProjectKey" type="button">＋ Create API key</button></div>
    <div id="newAuthProjectKey" class="notice section" hidden><b>Copy this key now — it will not be shown again.</b><p id="newAuthProjectKeyValue" style="overflow-wrap:anywhere"></p><button class="btn gold" id="copyAuthProjectKey" type="button">Copy key</button></div>
    <div id="authProjectKeyList" class="section empty">No project keys yet.</div>
