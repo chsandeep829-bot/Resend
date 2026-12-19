@@ -623,6 +623,12 @@ async function handle(request, env) {
     let body = {};
     if (request.method === "POST") { try { body = await request.json(); } catch { return json({ error:"Invalid JSON body." },400); } }
     const action = url.pathname.slice("/v1/auth/".length);
+    if (action === "logout") {
+      const token = String(body.token || "");
+      if (!/^svs_[A-Za-z0-9_-]{40,}$/.test(token)) return json({ error:"A valid session token is required." },401);
+      await env.DB.prepare("DELETE FROM auth_identity_sessions WHERE project_id=? AND token_hash=?").bind(projectKey.project_id,await sha256(token)).run();
+      return json({ ok:true });
+    }
     if (action === "session") {
       const token = String(body.token || "");
       if (!/^svs_[A-Za-z0-9_-]{40,}$/.test(token)) return json({ error:"A valid session token is required." },401);
