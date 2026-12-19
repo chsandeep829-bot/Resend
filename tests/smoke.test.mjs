@@ -168,6 +168,8 @@ test("email/password auth uses verified email, secure password hashes and reset 
   assert.match(worker, /RESEND_API_KEY/);
   assert.ok(worker.includes("https://api.resend.com/emails"));
   assert.match(worker, /systemEmailConfigured/);
+  assert.match(worker, /async function systemEmailReady/);
+  assert.match(worker, /transactional_email_ready: mail\.ready/);
   assert.match(worker, /sendSystemEmail\("password_reset"/);
   assert.match(worker, /PASSWORD_HASH_ROUNDS = 3/);
   assert.match(worker, /status IN \('sent','pending'\)/);
