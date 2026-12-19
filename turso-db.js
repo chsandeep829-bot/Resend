@@ -4,7 +4,8 @@ const TABLES = [
   "users", "sessions", "gmail_accounts", "oauth_tokens", "email_logs",
   "api_keys", "system_email_templates", "email_templates", "auth_rate_limits",
   "email_verifications", "email_verification_tokens", "password_credentials",
-  "password_reset_tokens", "notifications", "workspace_settings", "contacts"
+  "password_reset_tokens", "notifications", "workspace_settings", "contacts",
+  "auth_projects", "auth_project_settings", "auth_project_domains", "auth_project_keys"
 ];
 
 export function namespaceSql(sql) {
