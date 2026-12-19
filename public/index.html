@@ -288,7 +288,8 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
     <button type="button" class="menu-group-toggle" data-menu-group="authentication" aria-expanded="false" aria-controls="authenticationMenu">Authentication <span aria-hidden="true">＋</span></button>
     <div class="menu-submenu" id="authenticationMenu" hidden>
       <a href="/login">Sign in / account access</a>
-      <button data-page="api">API keys</button>
+      <button data-page="authProjects">Projects</button>
+      <button data-page="api">Email API keys</button>
     </div>
     <button type="button" class="menu-group-toggle" data-menu-group="email" aria-expanded="false" aria-controls="emailMenu">Email <span aria-hidden="true">＋</span></button>
     <div class="menu-submenu" id="emailMenu" hidden>
@@ -370,6 +371,36 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
     </article>
   </div>
   <article class="card section"><h2 class="section-title">Workspace information</h2><div class="switchrow"><div><b>Service</b><p>Sendvanta email workspace</p></div><span class="pill">Gmail API</span></div><div class="switchrow"><div><b>Application safety cap</b><p>500 successful emails per mailbox per rolling 24 hours. Google's own quota may be lower.</p></div><span class="pill">500 / mailbox</span></div><div class="switchrow"><div><b>Milestone alerts</b><p>100, 200, 300, 400 and 500 sends.</p></div><span class="pill">Enabled by default</span></div></article>
+</section>
+
+<section class="page" id="authProjects">
+ <div class="heading"><div><div class="eyebrow">AUTHENTICATION / PROJECTS</div><h1>Authentication projects.</h1><p class="sub">Create isolated projects and manage sign-in providers, authorized domains and project API keys.</p></div></div>
+ <article class="card">
+  <div class="switchrow"><div><h2 class="section-title">Your projects</h2><p class="hint">Each project has its own provider settings, domain allowlist and API credentials.</p></div><div class="form-actions"><input id="authProjectName" maxlength="80" placeholder="New project name" aria-label="New project name"><button class="btn dark" id="createAuthProjectButton" type="button">＋ Create project</button></div></div>
+  <div id="authProjectList" class="empty">Loading projects…</div>
+ </article>
+ <section id="authProjectDetail" class="section" hidden>
+  <div class="heading"><div><div class="eyebrow">PROJECT SETTINGS</div><h2 id="authProjectTitle">Project</h2><p class="sub">Configure sign-in options and approved application domains.</p></div><button class="btn" type="button" id="backAuthProjects">← All projects</button></div>
+  <article class="card">
+   <h3 class="section-title">Sign-in providers</h3>
+   <p class="hint">Choose which methods this project will offer. Provider credentials and callback URLs must also be configured before third-party OAuth sign-in can go live.</p>
+   <div class="switchrow"><div><b>Google Authentication</b><p>Allow users to sign in with Google.</p></div><input class="switch" type="checkbox" id="authGoogleEnabled"></div>
+   <div class="switchrow"><div><b>Email and password</b><p>Allow email/password account registration and sign-in.</p></div><input class="switch" type="checkbox" id="authEmailEnabled" checked></div>
+   <div class="switchrow"><div><b>GitHub Authentication</b><p>Allow users to sign in with GitHub.</p></div><input class="switch" type="checkbox" id="authGithubEnabled"></div>
+   <div class="form-actions section"><button class="btn dark" id="saveAuthSettings" type="button">Save provider settings</button></div>
+  </article>
+  <article class="card section">
+   <h3 class="section-title">Authorized domains</h3><p class="hint">Add hostnames only, without protocol, paths or wildcards. These entries are stored as this project's allowed-domain list.</p>
+   <div class="form-actions"><input id="authDomainInput" placeholder="app.example.com" maxlength="253" aria-label="Authorized domain"><button class="btn dark" id="addAuthDomain" type="button">＋ Add domain</button></div>
+   <div id="authDomainList" class="section empty">No authorized domains yet.</div>
+  </article>
+  <article class="card section">
+   <h3 class="section-title">Project API keys</h3><p class="hint">Create a project credential for your integration. The full secret is shown once; store it securely on your server, never in public browser code.</p>
+   <div class="form-actions"><input id="authProjectKeyName" placeholder="Production app" maxlength="80" aria-label="Project API key name"><button class="btn dark" id="createAuthProjectKey" type="button">＋ Create API key</button></div>
+   <div id="newAuthProjectKey" class="notice section" hidden><b>Copy this key now — it will not be shown again.</b><p id="newAuthProjectKeyValue" style="overflow-wrap:anywhere"></p><button class="btn gold" id="copyAuthProjectKey" type="button">Copy key</button></div>
+   <div id="authProjectKeyList" class="section empty">No project keys yet.</div>
+  </article>
+ </section>
 </section>
 
 <section class="page" id="api">
@@ -579,10 +610,58 @@ try{soundEnabled=localStorage.getItem("sendvanta_sound")!=="off"}catch{}
 if(soundButton){soundButton.setAttribute("aria-pressed",String(soundEnabled));soundButton.textContent=soundEnabled?"♫ SOUND ON":"♪ SOUND OFF";soundButton.addEventListener("click",()=>{soundEnabled=!soundEnabled;try{localStorage.setItem("sendvanta_sound",soundEnabled?"on":"off")}catch{}soundButton.setAttribute("aria-pressed",String(soundEnabled));soundButton.textContent=soundEnabled?"♫ SOUND ON":"♪ SOUND OFF";playInterfaceSound("success")})}
 document.addEventListener("pointerdown",event=>{const control=event.target.closest("button,a,input,select,textarea,label,[role=button],[data-page]");if(!control||control.disabled)return;const bubble=document.createElement("span");bubble.className="tap-bubble";bubble.style.left=event.clientX+"px";bubble.style.top=event.clientY+"px";document.body.appendChild(bubble);bubble.addEventListener("animationend",()=>bubble.remove(),{once:true});if(control.id!=="soundButton")playInterfaceSound("tap")},{passive:true});
 
+
+let authProjects=[],selectedAuthProject=null,selectedAuthProjectData=null;
+async function loadAuthProjects(){
+ const list=$('authProjectList');if(!list)return;
+ try{
+  const d=await api('/api/auth/projects');authProjects=d.projects||[];
+  list.innerHTML=authProjects.length?authProjects.map(p=>'<div class="switchrow"><div><b>'+escapeHtml(p.name)+'</b><p>'+escapeHtml(p.id)+' · Created '+fmtTime(p.created_at)+'</p></div><button class="btn" data-open-auth-project="'+escapeHtml(p.id)+'">Open settings →</button></div>').join(''):'<div class="empty">No projects yet. Create your first Authentication project above.</div>';
+  list.querySelectorAll('[data-open-auth-project]').forEach(b=>b.onclick=()=>openAuthProject(b.dataset.openAuthProject));
+ }catch(e){list.textContent=e.message}
+}
+async function createAuthProject(){
+ const name=$('authProjectName').value.trim();if(!name){toast('Enter a project name.');return}
+ try{const d=await api('/api/auth/projects',{method:'POST',body:JSON.stringify({name})});$('authProjectName').value='';await loadAuthProjects();toast('Authentication project created.');await openAuthProject(d.project.id)}catch(e){toast(e.message)}
+}
+async function openAuthProject(id){
+ try{
+  const d=await api('/api/auth/projects/'+encodeURIComponent(id));selectedAuthProject=id;selectedAuthProjectData=d;
+  $('authProjectTitle').textContent=d.project.name;
+  $('authGoogleEnabled').checked=!!d.settings.google_enabled;$('authEmailEnabled').checked=!!d.settings.email_password_enabled;$('authGithubEnabled').checked=!!d.settings.github_enabled;
+  $('authProjectList').parentElement.hidden=true;$('authProjectDetail').hidden=false;
+  renderAuthDomains();renderAuthProjectKeys();
+ }catch(e){toast(e.message)}
+}
+function renderAuthDomains(){
+ const list=$('authDomainList'),domains=selectedAuthProjectData?.domains||[];
+ list.classList.toggle('empty',!domains.length);
+ list.innerHTML=domains.length?domains.map(d=>'<div class="switchrow"><div><b>'+escapeHtml(d.domain)+'</b></div><button class="btn" data-remove-auth-domain="'+escapeHtml(d.id)+'">Remove</button></div>').join(''):'No authorized domains yet.';
+ list.querySelectorAll('[data-remove-auth-domain]').forEach(b=>b.onclick=async()=>{try{await api('/api/auth/projects/'+selectedAuthProject+'/domains/'+b.dataset.removeAuthDomain,{method:'DELETE'});await refreshAuthProject();toast('Domain removed.')}catch(e){toast(e.message)}});
+}
+function renderAuthProjectKeys(){
+ const list=$('authProjectKeyList'),keys=selectedAuthProjectData?.keys||[];
+ list.classList.toggle('empty',!keys.length);
+ list.innerHTML=keys.length?keys.map(k=>'<div class="switchrow"><div><b>'+escapeHtml(k.name)+'</b><p>'+escapeHtml(k.key_prefix)+'… · Created '+fmtTime(k.created_at)+'</p></div><div><span class="pill '+(k.revoked_at?'bad':'good')+'">'+(k.revoked_at?'Revoked':'Active')+'</span> '+(!k.revoked_at?'<button class="btn" data-revoke-auth-key="'+escapeHtml(k.id)+'">Revoke</button>':'')+'</div></div>').join(''):'No project API keys yet.';
+ list.querySelectorAll('[data-revoke-auth-key]').forEach(b=>b.onclick=async()=>{if(!confirm('Revoke this project API key?'))return;try{await api('/api/auth/projects/'+selectedAuthProject+'/keys/'+b.dataset.revokeAuthKey,{method:'DELETE'});await refreshAuthProject();toast('Project API key revoked.')}catch(e){toast(e.message)}});
+}
+async function refreshAuthProject(){if(selectedAuthProject)await openAuthProject(selectedAuthProject)}
+async function saveAuthProjectSettings(){
+ try{await api('/api/auth/projects/'+selectedAuthProject+'/settings',{method:'PATCH',body:JSON.stringify({google_enabled:$('authGoogleEnabled').checked,email_password_enabled:$('authEmailEnabled').checked,github_enabled:$('authGithubEnabled').checked})});toast('Provider settings saved.')}catch(e){toast(e.message)}
+}
+async function addAuthProjectDomain(){
+ const domain=$('authDomainInput').value.trim();if(!domain){toast('Enter a domain.');return}
+ try{await api('/api/auth/projects/'+selectedAuthProject+'/domains',{method:'POST',body:JSON.stringify({domain})});$('authDomainInput').value='';await refreshAuthProject();toast('Authorized domain added.')}catch(e){toast(e.message)}
+}
+async function createAuthProjectKey(){
+ const name=$('authProjectKeyName').value.trim();if(!name){toast('Enter an API key name.');return}
+ try{const d=await api('/api/auth/projects/'+selectedAuthProject+'/keys',{method:'POST',body:JSON.stringify({name})});$('authProjectKeyName').value='';$('newAuthProjectKeyValue').textContent=d.secret;$('newAuthProjectKey').hidden=false;await refreshAuthProject();toast('Project API key created. Copy it now; it will not be shown again.')}catch(e){toast(e.message)}
+}
+function copyAuthProjectKey(){copyTextToClipboard($('newAuthProjectKeyValue').textContent,'Project API key copied.')}
 function go(page){document.querySelectorAll('.page').forEach(el=>el.classList.toggle('show',el.id===page));document.querySelectorAll('#menuPanel [data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===page));$('menuPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded','false');$('notificationPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded','false');}
 $('menuButton').addEventListener('click',()=>{const open=$('menuPanel').classList.toggle('open');$('notificationPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded',String(open));$('notificationButton').setAttribute('aria-expanded','false')});
 $('notificationButton').addEventListener('click',()=>{const open=$('notificationPanel').classList.toggle('open');$('menuPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded',String(open));$('menuButton').setAttribute('aria-expanded','false')});
-$('menuPanel').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)go(b.dataset.page)});
+$('menuPanel').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b){go(b.dataset.page);if(b.dataset.page==='authProjects')loadAuthProjects()}});
 document.querySelectorAll('[data-menu-group]').forEach(toggle=>toggle.addEventListener('click',()=>{
  const name=toggle.dataset.menuGroup;
  const submenu=$(name+'Menu');
@@ -733,7 +812,7 @@ async function sendEmail(){
 }
 async function logout(){if(!confirm('Sign out of this workspace on this device?'))return;try{await api('/api/logout',{method:'POST'});location.href='/'}catch(e){toast(e.message)}}
 $('logoutButton')?.addEventListener('click',logout);
-(async()=>{const params=new URLSearchParams(location.search);if(params.has('connected'))toast('Gmail connected successfully.');if(params.has('account_connected')){const pending=localStorage.getItem('sendvanta_pending_account_connections');if(pending!==null){const remaining=Math.max(0,Number(pending)-1);if(remaining>0){localStorage.setItem('sendvanta_pending_account_connections',String(remaining));const input=$('additionalAccountCount');if(input)input.value=remaining;toast('One account connected. '+remaining+' more account(s) requested; connect the next one when ready.')}else{localStorage.removeItem('sendvanta_pending_account_connections');toast('All requested Gmail accounts have been connected.')}}else toast('Additional Gmail account connected.');}if(params.has('login_required'))toast('Sign in before connecting another account.');if(params.size){history.replaceState({},'',location.pathname)}await loadWorkspace();})();
+\n$('createAuthProjectButton').addEventListener('click',createAuthProject);$('backAuthProjects').addEventListener('click',()=>{$('authProjectDetail').hidden=true;$('authProjectList').parentElement.hidden=false});$('saveAuthSettings').addEventListener('click',saveAuthProjectSettings);$('addAuthDomain').addEventListener('click',addAuthProjectDomain);$('createAuthProjectKey').addEventListener('click',createAuthProjectKey);$('copyAuthProjectKey').addEventListener('click',copyAuthProjectKey);\n(async()=>{const params=new URLSearchParams(location.search);if(params.has('connected'))toast('Gmail connected successfully.');if(params.has('account_connected')){const pending=localStorage.getItem('sendvanta_pending_account_connections');if(pending!==null){const remaining=Math.max(0,Number(pending)-1);if(remaining>0){localStorage.setItem('sendvanta_pending_account_connections',String(remaining));const input=$('additionalAccountCount');if(input)input.value=remaining;toast('One account connected. '+remaining+' more account(s) requested; connect the next one when ready.')}else{localStorage.removeItem('sendvanta_pending_account_connections');toast('All requested Gmail accounts have been connected.')}}else toast('Additional Gmail account connected.');}if(params.has('login_required'))toast('Sign in before connecting another account.');if(params.size){history.replaceState({},'',location.pathname)}await loadWorkspace();})();
 </script>
 </body>
 </html>
