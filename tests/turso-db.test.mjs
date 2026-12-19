@@ -30,3 +30,9 @@ test("platform-owned tables are not rewritten", () => {
   const sql = "SELECT * FROM accounts JOIN subscriptions ON 1=1 JOIN projects ON 1=1";
   assert.equal(namespaceSql(sql), sql);
 });
+
+
+test("qualified table column references are namespaced", () => {
+  const sql = "INSERT INTO auth_rate_limits(bucket_key,blocked_until) VALUES(?,0) ON CONFLICT(bucket_key) DO UPDATE SET attempts=CASE WHEN auth_rate_limits.blocked_until>? THEN auth_rate_limits.attempts ELSE auth_rate_limits.attempts+1 END RETURNING blocked_until";
+  assert.equal(namespaceSql(sql), "INSERT INTO sv_auth_rate_limits(bucket_key,blocked_until) VALUES(?,0) ON CONFLICT(bucket_key) DO UPDATE SET attempts=CASE WHEN sv_auth_rate_limits.blocked_until>? THEN sv_auth_rate_limits.attempts ELSE sv_auth_rate_limits.attempts+1 END RETURNING blocked_until");
+});
