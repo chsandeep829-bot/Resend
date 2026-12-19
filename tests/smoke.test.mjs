@@ -156,15 +156,22 @@ test("Sendvanta developer and workspace tools are backed by Worker APIs", () => 
 test("email/password auth uses verified email, secure password hashes and reset tokens", () => {
   for (const route of ["/api/auth/register", "/api/auth/login", "/api/auth/verify-email", "/api/auth/forgot-password", "/api/auth/reset-password"]) assert.ok(worker.includes(route), "missing route " + route);
   assert.match(worker, /PBKDF2/);
-  assert.match(worker, /PASSWORD_ITERATIONS = 310000/);
+  assert.match(worker, /PASSWORD_ITERATIONS = 100000/);
+  assert.match(worker, /PASSWORD_HASH_ROUNDS = 3/);
+  assert.match(worker, /pbkdf2-chain-v1/);
   assert.match(worker, /password_reset_tokens/);
   assert.match(worker, /"reset-ip-email:" \+ await sha256\(ip \+ "\|" \+ email\), 5, 300/);
   assert.match(worker, /"reset-email:" \+ await sha256\(email\), 5, 300/);
   assert.match(worker, /email_verifications/);
   assert.match(worker, /auth_rate_limits/);
   assert.match(worker, /SENDVANTA_API_KEY/);
-  assert.doesNotMatch(worker, /RESEND_API_KEY|api\\.resend\\.com/);
+  assert.match(worker, /RESEND_API_KEY/);
+  assert.match(worker, /api\\.resend\\.com\\/emails/);
+  assert.match(worker, /systemEmailConfigured/);
   assert.match(worker, /sendSystemEmail\("password_reset"/);
+  assert.match(worker, /PASSWORD_HASH_ROUNDS = 3/);
+  assert.match(worker, /status IN \('sent','pending'\)/);
+  assert.match(worker, /ON CONFLICT\(bucket_key\) DO UPDATE/);
   assert.match(worker, /account_verification_email_configured/);
   assert.match(worker, /password_reset_email_configured/);
   assert.match(worker, /\/api\/system-templates/);
