@@ -597,6 +597,51 @@ async function handle(request, env) {
 
 
 
+  // Project-scoped GitHub OAuth. State and exchange codes are hashed, short-lived and single-use.
+  if (url.pathname === "/v1/auth/oauth/github" && request.method === "GET") {
+    const projectId=String(url.searchParams.get("project_id")||""), redirectUri=String(url.searchParams.get("redirect_uri")||"");
+    if(!/^[0-9a-f-]{36}$/i.test(projectId)||!env.AUTH_GITHUB_CLIENT_ID||!env.AUTH_GITHUB_CLIENT_SECRET) return json({error:"GitHub Authentication is not configured."},503);
+    let target; try { target=new URL(redirectUri); if(target.protocol!=="https:"||target.username||target.password||target.hash) throw new Error(); } catch { return json({error:"A valid HTTPS redirect_uri is required."},400); }
+    const allowed=await env.DB.prepare("SELECT 1 AS ok FROM auth_project_domains WHERE project_id=? AND domain=?").bind(projectId,target.hostname.toLowerCase()).first();
+    const settings=await env.DB.prepare("SELECT github_enabled FROM auth_project_settings WHERE project_id=?").bind(projectId).first();
+    if(!allowed) return json({error:"Redirect domain is not authorized for this project."},403);
+    if(!settings||!settings.github_enabled) return json({error:"GitHub sign-in is disabled for this project."},403);
+    const state=b64url(crypto.getRandomValues(new Uint8Array(32)));
+    await env.DB.prepare("INSERT INTO auth_oauth_states(state_hash,project_id,provider,redirect_uri,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(await sha256(state),projectId,"github",redirectUri,now,now+600).run();
+    const authorize=new URL("https://github.com/login/oauth/authorize"); authorize.searchParams.set("client_id",env.AUTH_GITHUB_CLIENT_ID); authorize.searchParams.set("redirect_uri","https://sendvanta.s-d.us.ci/v1/auth/oauth/github/callback"); authorize.searchParams.set("scope","read:user user:email"); authorize.searchParams.set("state",state);
+    return new Response(null,{status:302,headers:{Location:authorize.toString(),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
+  }
+  if(url.pathname==="/v1/auth/oauth/github/callback"&&request.method==="GET") {
+    const state=String(url.searchParams.get("state")||""); if(url.searchParams.has("error")) return new Response("GitHub sign-in was cancelled or denied.",{status:400,headers:{"Cache-Control":"no-store"}});
+    const stateHash=await sha256(state), pending=await env.DB.prepare("SELECT project_id,redirect_uri,expires_at FROM auth_oauth_states WHERE state_hash=? AND provider='github' AND code_hash IS NULL").bind(stateHash).first();
+    if(!pending||pending.expires_at<now) return new Response("OAuth state is invalid or expired.",{status:400,headers:{"Cache-Control":"no-store"}});
+    const providerCode=String(url.searchParams.get("code")||""); if(!providerCode||!env.AUTH_GITHUB_CLIENT_ID||!env.AUTH_GITHUB_CLIENT_SECRET) return new Response("GitHub OAuth configuration or code is missing.",{status:400,headers:{"Cache-Control":"no-store"}});
+    const tr=await fetch("https://github.com/login/oauth/access_token",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({client_id:env.AUTH_GITHUB_CLIENT_ID,client_secret:env.AUTH_GITHUB_CLIENT_SECRET,code:providerCode,redirect_uri:"https://sendvanta.s-d.us.ci/v1/auth/oauth/github/callback"})}); const td=await tr.json();
+    if(!tr.ok||!td.access_token) return new Response("GitHub token exchange failed.",{status:502,headers:{"Cache-Control":"no-store"}});
+    const gh={Authorization:"Bearer "+td.access_token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
+    const pr=await fetch("https://api.github.com/user",{headers:gh}); if(!pr.ok) return new Response("Could not read GitHub profile.",{status:502,headers:{"Cache-Control":"no-store"}}); const profile=await pr.json();
+    const er=await fetch("https://api.github.com/user/emails",{headers:gh}); if(!er.ok) return new Response("Could not verify GitHub email.",{status:502,headers:{"Cache-Control":"no-store"}}); const emails=await er.json();
+    const primary=Array.isArray(emails)?emails.find(e=>e.primary&&e.verified):null; if(!primary||!primary.email) return new Response("A verified primary email is required on your GitHub account.",{status:403,headers:{"Cache-Control":"no-store"}});
+    const email=String(primary.email).trim().toLowerCase(); let identity=await env.DB.prepare("SELECT id,email,name FROM auth_identities WHERE project_id=? AND email=?").bind(pending.project_id,email).first();
+    if(!identity){const id=crypto.randomUUID(),salt=b64url(crypto.getRandomValues(new Uint8Array(16))),randomHash=b64url(crypto.getRandomValues(new Uint8Array(32))),displayName=String(profile.name||profile.login||"").slice(0,120); await env.DB.prepare("INSERT INTO auth_identities(id,project_id,email,name,password_salt,password_hash,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(id,pending.project_id,email,displayName,salt,randomHash,now,now).run(); identity={id,email,name:displayName};}
+    const exchangeCode="svc_"+b64url(crypto.getRandomValues(new Uint8Array(32))); await env.DB.prepare("UPDATE auth_oauth_states SET code_hash=?,identity_id=?,code_expires_at=? WHERE state_hash=? AND code_hash IS NULL").bind(await sha256(exchangeCode),identity.id,now+120,stateHash).run();
+    const target=new URL(pending.redirect_uri); target.searchParams.set("code",exchangeCode); return new Response(null,{status:302,headers:{Location:target.toString(),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
+  }
+  if(url.pathname==="/v1/auth/oauth/exchange"&&request.method==="POST") {
+    let body; try{body=await request.json();}catch{return json({error:"Invalid JSON body."},400);}
+    const km=(request.headers.get("Authorization")||"").match(/^Bearer (sv_auth_[A-Za-z0-9_-]{40,})$/); if(!km)return json({error:"A valid project API key is required."},401);
+    const pk=await env.DB.prepare("SELECT k.id,k.project_id FROM auth_project_keys k WHERE k.key_hash=? AND k.revoked_at IS NULL").bind(await sha256(km[1])).first(); if(!pk)return json({error:"Invalid or revoked project API key."},401);
+    let host; try{const o=new URL(request.headers.get("Origin"));if(o.protocol!=="https:")throw new Error();host=o.hostname.toLowerCase();}catch{return json({error:"A valid HTTPS Origin is required."},403);}
+    const allowed=await env.DB.prepare("SELECT 1 AS ok FROM auth_project_domains WHERE project_id=? AND domain=?").bind(pk.project_id,host).first();if(!allowed)return json({error:"This application domain is not authorized for the project."},403);
+    const code=String(body.code||"");if(!/^svc_[A-Za-z0-9_-]{40,}$/.test(code))return json({error:"Invalid OAuth exchange code."},401);
+    const codeHash=await sha256(code),pending=await env.DB.prepare("SELECT identity_id,code_expires_at FROM auth_oauth_states WHERE project_id=? AND code_hash=? AND provider='github'").bind(pk.project_id,codeHash).first();
+    if(!pending||!pending.identity_id||pending.code_expires_at<now)return json({error:"OAuth exchange code is invalid or expired."},401);
+    await env.DB.prepare("DELETE FROM auth_oauth_states WHERE project_id=? AND code_hash=?").bind(pk.project_id,codeHash).run();
+    const identity=await env.DB.prepare("SELECT id,email,name FROM auth_identities WHERE id=? AND project_id=?").bind(pending.identity_id,pk.project_id).first();if(!identity)return json({error:"Authentication identity not found."},401);
+    const rawToken="svs_"+b64url(crypto.getRandomValues(new Uint8Array(32))),expiresAt=now+60*60*24*30;await env.DB.prepare("INSERT INTO auth_identity_sessions(id,project_id,identity_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),pk.project_id,identity.id,await sha256(rawToken),now,expiresAt).run();
+    return json({ok:true,token:rawToken,token_type:"Bearer",expires_at:expiresAt,user:{id:identity.id,email:identity.email,name:identity.name||""}});
+  }
+
   // Public project-scoped Email/Password Authentication API.
   if (url.pathname.startsWith("/v1/auth/")) {
     if (request.method !== "POST") {
