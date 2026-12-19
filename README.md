@@ -133,12 +133,10 @@ Secrets:
 - `SESSION_SECRET`
 - `TOKEN_ENCRYPTION_KEY` (64 hexadecimal characters / 32 random bytes)
 - `TURNSTILE_SECRET`
+- `TURNSTILE_SITE_KEY` (Cloudflare Turnstile site key)
 - `RESEND_API_KEY` (Resend transactional email API key; recommended for registration verification and password resets)
 - `RESEND_FROM_EMAIL` (sender identity verified in Resend, e.g. `Sendvanta <no-reply@example.com>`)
 - `SENDVANTA_API_KEY` (optional legacy fallback for system email; its owner must have a connected Gmail mailbox)
-
-Variables:
-- `TURNSTILE_SITE_KEY` (Cloudflare Turnstile site key)
 
 The Resend API key and sender are application-wide configuration. Individual users do not enter provider credentials.
 
