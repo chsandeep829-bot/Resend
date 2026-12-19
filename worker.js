@@ -118,6 +118,22 @@ function renderSystemEmailTemplate(source, variables, html = false) {
 function systemEmailConfigured(env) {
   return Boolean((env.RESEND_API_KEY && env.RESEND_FROM_EMAIL) || env.SENDVANTA_API_KEY);
 }
+async function systemEmailReady(env) {
+  if (env.RESEND_API_KEY && env.RESEND_FROM_EMAIL) return { ready: true, provider: "resend", reason: null };
+  if (!env.SENDVANTA_API_KEY || !env.DB) return { ready: false, provider: "not-configured", reason: "Transactional email provider is not configured." };
+  const keyHash = await sha256(env.SENDVANTA_API_KEY);
+  const key = await env.DB.prepare("SELECT user_id FROM api_keys WHERE key_hash=? AND revoked_at IS NULL").bind(keyHash).first();
+  if (!key) return { ready: false, provider: "sendvanta-gmail-fallback", reason: "The configured Sendvanta API key is invalid or revoked." };
+  const mailbox = await env.DB.prepare(
+    "SELECT id FROM gmail_accounts WHERE user_id=? UNION ALL SELECT user_id AS id FROM oauth_tokens WHERE user_id=? LIMIT 1"
+  ).bind(key.user_id, key.user_id).first();
+  if (!mailbox) return { ready: false, provider: "sendvanta-gmail-fallback", reason: "The API key owner has no connected Gmail mailbox." };
+  const templates = await env.DB.prepare(
+    "SELECT COUNT(*) AS total FROM system_email_templates WHERE template_key IN ('confirm_registration','password_reset')"
+  ).first();
+  if (Number(templates?.total || 0) !== 2) return { ready: false, provider: "sendvanta-gmail-fallback", reason: "Required account verification or password reset template is missing." };
+  return { ready: true, provider: "sendvanta-gmail-fallback", reason: null };
+}
 async function sendSystemEmail(templateKey, email, variables, env) {
   // Prefer a dedicated transactional provider so account verification and
   // password reset do not depend on a customer workspace/API key/Gmail mailbox.
@@ -345,7 +361,10 @@ async function handle(request, env) {
   const redirectUri = url.origin + "/auth/google/callback";
   const now = Math.floor(Date.now() / 1000);
 
-  if (url.pathname === "/api/health") return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET), account_verification_email_configured: systemEmailConfigured(env), password_reset_email_configured: systemEmailConfigured(env), transactional_email_provider: env.RESEND_API_KEY && env.RESEND_FROM_EMAIL ? "resend" : env.SENDVANTA_API_KEY ? "sendvanta-gmail-fallback" : "not-configured" });
+  if (url.pathname === "/api/health") {
+    const mail = await systemEmailReady(env);
+    return json({ status: "ok", service: "sendvanta", provider: "gmail-api", configured: configReady(env), database: Boolean(env.DB), turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET), account_verification_email_configured: mail.ready, password_reset_email_configured: mail.ready, transactional_email_provider: mail.provider, transactional_email_ready: mail.ready, transactional_email_issue: mail.reason });
+  }
 
   if (url.pathname === "/api/public-config" && request.method === "GET") {
     return json({ app_name: "Sendvanta", publisher: "Sandeep Developments", turnstile_site_key: env.TURNSTILE_SITE_KEY || "", turnstile_configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET) });
@@ -385,7 +404,7 @@ async function handle(request, env) {
 
   if (url.pathname === "/api/auth/register" && request.method === "POST") {
     if (!env.DB || !env.SESSION_SECRET || !await validTurnstileProof(request, env)) return json({ error: "Complete the security check and try again." }, 403);
-    if (!systemEmailConfigured(env)) return json({ error: "Transactional email is not configured yet. Please contact support." }, 503);
+    if (!(await systemEmailReady(env)).ready) return json({ error: "Transactional email is not ready. Please contact support." }, 503);
     let body; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
     const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid email address." }, 400);
