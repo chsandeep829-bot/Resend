@@ -721,11 +721,10 @@ async function handle(request, env) {
     const allowed = await env.DB.prepare("SELECT 1 AS ok FROM auth_project_domains WHERE project_id=? AND domain=?").bind(projectKey.project_id,originHost).first();
     if (!allowed) return json({ error:"This application domain is not authorized for the project." },403);
     await env.DB.prepare("UPDATE auth_project_keys SET last_used_at=? WHERE id=?").bind(now,projectKey.id).run();
-    const settings = await env.DB.prepare("SELECT email_password_enabled FROM auth_project_settings WHERE project_id=?").bind(projectKey.project_id).first();
-    if (!settings || !settings.email_password_enabled) return json({ error:"Email/Password sign-in is disabled for this project." },403);
     let body = {};
-    if (request.method === "POST") { try { body = await request.json(); } catch { return json({ error:"Invalid JSON body." },400); } }
+    try { body = await request.json(); } catch { return json({ error:"Invalid JSON body." },400); }
     const action = url.pathname.slice("/v1/auth/".length);
+    if (!["signup","login","session","logout"].includes(action)) return json({ error:"Authentication endpoint not found.", code:"NOT_FOUND" },404);
     if (action === "logout") {
       const token = String(body.token || "");
       if (!/^svs_[A-Za-z0-9_-]{40,}$/.test(token)) return json({ error:"A valid session token is required." },401);
@@ -739,7 +738,9 @@ async function handle(request, env) {
       if (!session) return json({ error:"Session is invalid or expired." },401);
       return json({ user:{ id:session.id,email:session.email,name:session.name || "" },expires_at:session.expires_at });
     }
-    if (action !== "signup" && action !== "login") return json({ error:"Authentication endpoint not found." },404);
+    if (action !== "signup" && action !== "login") return json({ error:"Authentication endpoint not found.", code:"NOT_FOUND" },404);
+    const settings = await env.DB.prepare("SELECT email_password_enabled FROM auth_project_settings WHERE project_id=?").bind(projectKey.project_id).first();
+    if (!settings || !settings.email_password_enabled) return json({ error:"Email/Password sign-in is disabled for this project." },403);
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
     if (!/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(email) || email.length > 254) return json({ error:"Enter a valid email address." },400);
