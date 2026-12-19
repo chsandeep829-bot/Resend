@@ -599,7 +599,7 @@ async function handle(request, env) {
 
   // Public project-scoped Email/Password Authentication API.
   if (url.pathname.startsWith("/v1/auth/")) {
-    if (request.method !== "POST" && url.pathname !== "/v1/auth/me") {
+    if (request.method !== "POST") {
       return json({ error:"Method not allowed.", code:"METHOD_NOT_ALLOWED" },405,{ Allow:"POST, OPTIONS" });
     }
     const authHeader = request.headers.get("Authorization") || "";
@@ -627,6 +627,13 @@ async function handle(request, env) {
     if (!/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(email) || email.length > 254) return json({ error:"Enter a valid email address." },400);
     if (password.length < 8 || password.length > 128) return json({ error:"Password must be 8 to 128 characters." },400);
     const action = url.pathname.slice("/v1/auth/".length);
+    if (action === "session") {
+      const token = String(body.token || "");
+      if (!/^svs_[A-Za-z0-9_-]{40,}$/.test(token)) return json({ error:"A valid session token is required." },401);
+      const session = await env.DB.prepare("SELECT i.id,i.email,i.name,s.expires_at FROM auth_identity_sessions s JOIN auth_identities i ON i.id=s.identity_id AND i.project_id=s.project_id WHERE s.project_id=? AND s.token_hash=? AND s.expires_at>?").bind(projectKey.project_id,await sha256(token),now).first();
+      if (!session) return json({ error:"Session is invalid or expired." },401);
+      return json({ user:{ id:session.id,email:session.email,name:session.name || "" },expires_at:session.expires_at });
+    }
     if (action !== "signup" && action !== "login") return json({ error:"Authentication endpoint not found." },404);
     if (!(await consumeAuthLimit(env,"project-auth:"+projectKey.project_id+":"+email,10,900))) return json({ error:"Too many authentication attempts. Try again later.",code:"RATE_LIMITED" },429);
     let identity = await env.DB.prepare("SELECT id,email,name,password_salt,password_hash,created_at FROM auth_identities WHERE project_id=? AND email=?").bind(projectKey.project_id,email).first();
@@ -645,13 +652,7 @@ async function handle(request, env) {
     await env.DB.prepare("INSERT INTO auth_identity_sessions(id,project_id,identity_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),projectKey.project_id,identity.id,await sha256(rawToken),now,expiresAt).run();
     return json({ ok:true, token:rawToken, token_type:"Bearer", expires_at:expiresAt, user:{ id:identity.id,email:identity.email,name:identity.name || "" } },action==="signup"?201:200);
   }
-  if (url.pathname === "/v1/auth/me" && request.method === "GET") {
-    const token = (request.headers.get("Authorization") || "").match(/^Bearer (svs_[A-Za-z0-9_-]{40,})$/)?.[1];
-    if (!token) return json({ error:"A valid session Bearer token is required." },401);
-    const session = await env.DB.prepare("SELECT i.id,i.email,i.name,s.expires_at FROM auth_identity_sessions s JOIN auth_identities i ON i.id=s.identity_id AND i.project_id=s.project_id WHERE s.token_hash=? AND s.project_id=(SELECT project_id FROM auth_project_keys WHERE key_hash=? AND revoked_at IS NULL) AND s.expires_at>?").bind(await sha256(token),await sha256((request.headers.get("X-Sendvanta-Project-Key") || "")),now).first();
-    if (!session) return json({ error:"Session is invalid or expired." },401);
-    return json({ user:{ id:session.id,email:session.email,name:session.name || "" },expires_at:session.expires_at });
-  }
+
 
   // Project-scoped Authentication management. Every operation is scoped to
   // the signed-in owner; project secrets are stored only as SHA-256 hashes.
@@ -991,6 +992,7 @@ export default { async fetch(request, env) {
   const requestUrl = new URL(request.url);
   const routePath = requestUrl.pathname.replace(/\/+$/, "") || "/";
   const isEmailsApi = routePath === "/v1/emails";
+  const isProjectAuthApi = routePath.startsWith("/v1/auth/");
   const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -998,7 +1000,7 @@ export default { async fetch(request, env) {
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
-  if (isEmailsApi && request.method === "OPTIONS") {
+  if ((isEmailsApi || isProjectAuthApi) && request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
   }
   let db;
@@ -1008,9 +1010,10 @@ export default { async fetch(request, env) {
       ? new Request(new URL(routePath + requestUrl.search, requestUrl), request)
       : request;
     const response = await handle(normalizedRequest, { ...env, DB: db });
-    if (isEmailsApi) {
+    if (isEmailsApi || isProjectAuthApi) {
       const headers = new Headers(response.headers);
-      for (const [name, value] of Object.entries(corsHeaders)) headers.set(name, value);
+      const appliedCors = isProjectAuthApi ? { ...corsHeaders, "Access-Control-Allow-Origin": request.headers.get("Origin") || "null" } : corsHeaders;
+      for (const [name, value] of Object.entries(appliedCors)) headers.set(name, value);
       if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json; charset=utf-8");
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
@@ -1018,9 +1021,10 @@ export default { async fetch(request, env) {
   } catch (error) {
     console.error("request_failed", { message: error?.message || "unknown", path: requestUrl.pathname });
     const response = json({ error: "Internal server error.", code: "INTERNAL_ERROR" }, 500);
-    if (isEmailsApi) {
+    if (isEmailsApi || isProjectAuthApi) {
       const headers = new Headers(response.headers);
-      for (const [name, value] of Object.entries(corsHeaders)) headers.set(name, value);
+      const appliedCors = isProjectAuthApi ? { ...corsHeaders, "Access-Control-Allow-Origin": request.headers.get("Origin") || "null" } : corsHeaders;
+      for (const [name, value] of Object.entries(appliedCors)) headers.set(name, value);
       return new Response(response.body, { status: 500, headers });
     }
     return response;
