@@ -595,6 +595,100 @@ async function handle(request, env) {
     }
   }
 
+
+  // Project-scoped Authentication management. Every operation is scoped to
+  // the signed-in owner; project secrets are stored only as SHA-256 hashes.
+  if (url.pathname === "/api/auth/projects" && request.method === "GET") {
+    const user = await sessionUser(request, env);
+    if (!user) return json({ error: "Sign in required." }, 401);
+    const rows = await env.DB.prepare(
+      "SELECT p.id,p.name,p.created_at,p.updated_at,s.google_enabled,s.email_password_enabled,s.github_enabled " +
+      "FROM auth_projects p LEFT JOIN auth_project_settings s ON s.project_id=p.id " +
+      "WHERE p.user_id=? ORDER BY p.created_at DESC"
+    ).bind(user.id).all();
+    return json({ projects: rows.results || [] });
+  }
+  if (url.pathname === "/api/auth/projects" && request.method === "POST") {
+    const user = await sessionUser(request, env);
+    if (!user) return json({ error: "Sign in required." }, 401);
+    let body; try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
+    const name = String(body.name || "").trim();
+    if (!name || name.length > 80) return json({ error: "Project name must be between 1 and 80 characters." }, 400);
+    const total = await env.DB.prepare("SELECT COUNT(*) AS n FROM auth_projects WHERE user_id=?").bind(user.id).first();
+    if (Number(total?.n || 0) >= 50) return json({ error: "A maximum of 50 projects is allowed per account." }, 409);
+    const id = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO auth_projects(id,user_id,name,created_at,updated_at) VALUES(?,?,?,?,?)").bind(id,user.id,name,now,now).run();
+    await env.DB.prepare("INSERT INTO auth_project_settings(project_id,google_enabled,email_password_enabled,github_enabled,updated_at) VALUES(?,0,1,0,?)").bind(id,now).run();
+    return json({ ok: true, project: { id, name, created_at: now, google_enabled: 0, email_password_enabled: 1, github_enabled: 0 } }, 201);
+  }
+  const projectMatch = url.pathname.match(/^\/api\/auth\/projects\/([0-9a-f-]{36})(?:\/(settings|domains|domains\/([^/]+)|keys|keys\/([0-9a-f-]{36})))?$/i);
+  if (projectMatch) {
+    const user = await sessionUser(request, env);
+    if (!user) return json({ error: "Sign in required." }, 401);
+    const projectId = projectMatch[1], action = projectMatch[2] || "";
+    const project = await env.DB.prepare("SELECT id,name,created_at,updated_at FROM auth_projects WHERE id=? AND user_id=?").bind(projectId,user.id).first();
+    if (!project) return json({ error: "Project not found." }, 404);
+    if (!action && request.method === "GET") {
+      const settings = await env.DB.prepare("SELECT google_enabled,email_password_enabled,github_enabled FROM auth_project_settings WHERE project_id=?").bind(projectId).first();
+      const domains = await env.DB.prepare("SELECT id,domain,created_at FROM auth_project_domains WHERE project_id=? ORDER BY domain").bind(projectId).all();
+      const keys = await env.DB.prepare("SELECT id,name,key_prefix,created_at,last_used_at,revoked_at FROM auth_project_keys WHERE project_id=? ORDER BY created_at DESC").bind(projectId).all();
+      return json({ project, settings: settings || { google_enabled:0,email_password_enabled:1,github_enabled:0 }, domains: domains.results || [], keys: keys.results || [] });
+    }
+    if (action === "settings" && request.method === "PATCH") {
+      let body; try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
+      const values = ["google_enabled","email_password_enabled","github_enabled"].map(k => body[k] === undefined ? null : (body[k] === true || body[k] === 1 ? 1 : body[k] === false || body[k] === 0 ? 0 : -1));
+      if (values.includes(-1) || values.every(v => v === null)) return json({ error: "Provide valid boolean provider settings." }, 400);
+      const current = await env.DB.prepare("SELECT google_enabled,email_password_enabled,github_enabled FROM auth_project_settings WHERE project_id=?").bind(projectId).first() || { google_enabled:0,email_password_enabled:1,github_enabled:0 };
+      const next = values.map((v,i) => v === null ? [current.google_enabled,current.email_password_enabled,current.github_enabled][i] : v);
+      await env.DB.prepare("INSERT INTO auth_project_settings(project_id,google_enabled,email_password_enabled,github_enabled,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET google_enabled=excluded.google_enabled,email_password_enabled=excluded.email_password_enabled,github_enabled=excluded.github_enabled,updated_at=excluded.updated_at").bind(projectId,...next,now).run();
+      return json({ ok:true, settings:{ google_enabled:next[0],email_password_enabled:next[1],github_enabled:next[2] } });
+    }
+    if (action === "domains" && request.method === "POST") {
+      let body; try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
+      let domain = String(body.domain || "").trim().toLowerCase();
+      try {
+        if (domain.includes("://") || domain.includes("/") || domain.includes("*")) throw new Error();
+        const parsed = new URL("https://" + domain);
+        if (!parsed.hostname.includes(".") || parsed.hostname.length > 253 || parsed.hostname.includes("..")) throw new Error();
+        domain = parsed.hostname;
+      } catch { return json({ error: "Enter a valid hostname only, for example app.example.com." }, 400); }
+      const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM auth_project_domains WHERE project_id=?").bind(projectId).first();
+      if (Number(count?.n || 0) >= 50) return json({ error: "A maximum of 50 authorized domains is allowed per project." }, 409);
+      const id = crypto.randomUUID();
+      try { await env.DB.prepare("INSERT INTO auth_project_domains(id,project_id,domain,created_at) VALUES(?,?,?,?)").bind(id,projectId,domain,now).run(); }
+      catch { return json({ error: "That domain is already authorized." }, 409); }
+      return json({ ok:true, domain:{ id,domain,created_at:now } },201);
+    }
+    if (action.startsWith("domains/") && request.method === "DELETE") {
+      const domainId = decodeURIComponent(projectMatch[3] || "");
+      const result = await env.DB.prepare("DELETE FROM auth_project_domains WHERE id=? AND project_id=?").bind(domainId,projectId).run();
+      if (!result.meta?.changes) return json({ error: "Authorized domain not found." },404);
+      return json({ ok:true });
+    }
+    if (action === "keys" && request.method === "POST") {
+      let body; try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." },400); }
+      const name = String(body.name || "").trim();
+      if (!name || name.length > 80) return json({ error: "API key name must be between 1 and 80 characters." },400);
+      const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM auth_project_keys WHERE project_id=? AND revoked_at IS NULL").bind(projectId).first();
+      if (Number(count?.n || 0) >= 20) return json({ error: "A maximum of 20 active API keys is allowed per project." },409);
+      const secret = "sv_auth_" + b64url(crypto.getRandomValues(new Uint8Array(32)));
+      const id = crypto.randomUUID(), prefix = secret.slice(0,17);
+      await env.DB.prepare("INSERT INTO auth_project_keys(id,project_id,name,key_prefix,key_hash,created_at) VALUES(?,?,?,?,?,?)").bind(id,projectId,name,prefix,await sha256(secret),now).run();
+      return json({ ok:true,key:{ id,name,key_prefix:prefix,created_at:now },secret },201);
+    }
+    if (action === "keys" && request.method === "GET") {
+      const keys = await env.DB.prepare("SELECT id,name,key_prefix,created_at,last_used_at,revoked_at FROM auth_project_keys WHERE project_id=? ORDER BY created_at DESC").bind(projectId).all();
+      return json({ keys:keys.results || [] });
+    }
+    if (action.startsWith("keys/") && request.method === "DELETE") {
+      const keyId = projectMatch[4];
+      const result = await env.DB.prepare("UPDATE auth_project_keys SET revoked_at=? WHERE id=? AND project_id=? AND revoked_at IS NULL").bind(now,keyId,projectId).run();
+      if (!result.meta?.changes) return json({ error: "Active project API key not found." },404);
+      return json({ ok:true });
+    }
+    return json({ error:"Method not allowed." },405,{ Allow:"GET, POST, PATCH, DELETE" });
+  }
+
   if (url.pathname === "/api/me" && request.method === "GET") {
     const user = await sessionUser(request, env);
     if (!user) return json({ user: null });
