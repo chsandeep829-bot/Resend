@@ -44,8 +44,8 @@ export class SendvantaAuth {
       throw new Error("projectId and redirectUri are required.");
     }
     const redirect = new URL(redirectUri);
-    if (redirect.protocol !== "https:" && redirect.hostname !== "localhost") {
-      throw new Error("OAuth redirect URI must use HTTPS (localhost is allowed for development where supported).");
+    if (redirect.protocol !== "https:") {
+      throw new Error("OAuth redirect URI must use HTTPS.");
     }
     const url = new URL(this.baseUrl + "/v1/auth/oauth/" + provider);
     url.searchParams.set("project_id", projectId);
