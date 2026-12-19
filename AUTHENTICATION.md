@@ -34,7 +34,7 @@ The SDK source is public/sendvanta-auth.js. Serve it from your app or bundle it 
 
 ~~~html
 <script type="module">
-  import { SendvantaAuth } from "/assets/sendvanta-auth.js";
+  import { SendvantaAuth } from "/sendvanta-auth.js";
 
   const auth = new SendvantaAuth({
     baseUrl: "https://sendvanta.s-d.us.ci",
@@ -52,7 +52,7 @@ The SDK source is public/sendvanta-auth.js. Serve it from your app or bundle it 
 
 ### Key handling
 
-The current project key is sent by the browser SDK and is therefore visible to application users. Treat it as a **publishable project key, not a password or server secret**. Authorized-domain checks and rate limits are guardrails, but non-browser HTTP clients can forge an Origin header. For higher-assurance deployments, proxy requests through your own backend and keep the project key server-side. Never expose Sendvanta Email API keys (sv_live_...) in browser code.
+The current project key is sent by the browser SDK and is therefore visible to application users. Treat it as a **publishable project key, not a password or server secret**. Authorized-domain checks and rate limits are guardrails, but non-browser HTTP clients can forge an Origin header. For higher-assurance deployments, proxy requests through your own backend and keep the project key server-side. Your backend must send an Origin header whose HTTPS hostname is on the project's authorized-domain list. Never expose Sendvanta Email API keys (sv_live_...) in browser code.
 
 ## 4. Email/password sign-in
 
@@ -95,7 +95,7 @@ On the callback page, exchange the one-time code:
 
 ~~~html
 <script type="module">
-  import { SendvantaAuth } from "/assets/sendvanta-auth.js";
+  import { SendvantaAuth } from "/sendvanta-auth.js";
   const auth = new SendvantaAuth({
     baseUrl: "https://sendvanta.s-d.us.ci",
     apiKey: "sv_auth_YOUR_PROJECT_KEY"
