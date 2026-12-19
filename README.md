@@ -133,11 +133,11 @@ Secrets:
 - `SESSION_SECRET`
 - `TOKEN_ENCRYPTION_KEY` (64 hexadecimal characters / 32 random bytes)
 - `TURNSTILE_SECRET`
-- `RESEND_API_KEY` (administrator-owned provider key used for registration and other system notifications)
-- `RESEND_API_KEY` (Resend transactional email API key; recommended for registration verification and password resets)\n- `RESEND_FROM_EMAIL` (sender identity verified in Resend, e.g. `Sendvanta <no-reply@example.com>`)\n- `SENDVANTA_API_KEY` (optional legacy fallback for system email; its owner must have a connected Gmail mailbox)
+- `RESEND_API_KEY` (Resend transactional email API key; recommended for registration verification and password resets)
+- `RESEND_FROM_EMAIL` (sender identity verified in Resend, e.g. `Sendvanta <no-reply@example.com>`)
+- `SENDVANTA_API_KEY` (optional legacy fallback for system email; its owner must have a connected Gmail mailbox)
 
 Variables:
-- `TURNSTILE_SITE_KEY`
 - `TURNSTILE_SITE_KEY` (Cloudflare Turnstile site key)
 
 The Resend API key and sender are application-wide configuration. Individual users do not enter provider credentials.
@@ -148,12 +148,13 @@ Google OAuth must authorize the exact production callback above. Gmail's `gmail.
 
 - Worker entry point: `worker.js`
 - Static assets: `public/`
-- D1 database binding: `DB` / `resend-db`
-- Migrations `0003`–`0006` are additive and applied by the deployment workflow.
+- Turso database: `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`
+- Migration `0007_turso_sendvanta_isolated.sql` creates only `sv_`-prefixed Sendvanta tables; existing platform tables/data are not modified.
 - Existing domain records from the former Domains feature are retained; they are not required for Gmail sending.
 
 ## Development and deployment
 
+- `npm start` / `npm run dev` — run the Cloudflare Worker locally with Wrangler (copy `.env.example` to `.dev.vars`).
 - `node --check worker.js` — check Worker syntax.
 - `npm test` — run source smoke tests, including browser script parsing and API/migration assertions.
 - Pushes to `main` run the GitHub Actions deployment workflow. The workflow validates required auth/email configuration, syncs runtime secrets, applies the isolated migration, deploys Worker/static assets and verifies health including Turnstile and transactional email readiness.
