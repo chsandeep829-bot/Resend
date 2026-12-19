@@ -471,7 +471,6 @@ async function handle(request, env) {
     const account = await env.DB.prepare("SELECT u.id,EXISTS(SELECT 1 FROM password_credentials c WHERE c.user_id=u.id) AS has_password,(u.google_sub IS NOT NULL AND u.google_sub<>'') OR EXISTS(SELECT 1 FROM email_verifications v WHERE v.user_id=u.id) AS is_verified FROM users u WHERE lower(u.email)=?").bind(email).first();
     if (!account) return json({ error: "This email address is not registered. Please create an account first.", code: "ACCOUNT_NOT_REGISTERED" }, 404);
     if (!account.is_verified) return json({ error: "This account's email is not verified yet. Verify your email before requesting a password reset.", code: "EMAIL_NOT_VERIFIED" }, 409);
-    if (!account.has_password) return json({ error: "This account uses Google sign-in and does not have a password to reset. Please continue with Google.", code: "GOOGLE_SIGN_IN_ONLY" }, 409);
     const token = b64url(crypto.getRandomValues(new Uint8Array(32))), tokenHash = await sha256(token), created = Math.floor(Date.now() / 1000);
     await env.DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=?").bind(account.id).run();
     await env.DB.prepare("INSERT INTO password_reset_tokens(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(tokenHash, account.id, created + RESET_TOKEN_TTL, created).run();
@@ -492,7 +491,7 @@ async function handle(request, env) {
     const claimed = await env.DB.prepare("UPDATE password_reset_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>?").bind(now, tokenHash, now).run();
     if (!claimed.meta?.changes) return json({ error: "This password reset link has already been used." }, 400);
     const salt = crypto.getRandomValues(new Uint8Array(16));
-    await env.DB.prepare("UPDATE password_credentials SET password_salt=?,password_hash=?,updated_at=? WHERE user_id=?").bind(b64url(salt), await hashPassword(password, salt), now, reset.user_id).run();
+    await env.DB.prepare("INSERT INTO password_credentials(user_id,password_salt,password_hash,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET password_salt=excluded.password_salt,password_hash=excluded.password_hash,updated_at=excluded.updated_at").bind(reset.user_id, b64url(salt), await hashPassword(password, salt), now).run();
     await env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(reset.user_id).run();
     await env.DB.prepare("DELETE FROM password_reset_tokens WHERE user_id=? AND token_hash<>?").bind(reset.user_id, tokenHash).run();
     const changedUser=await env.DB.prepare("SELECT email FROM users WHERE id=?").bind(reset.user_id).first();
