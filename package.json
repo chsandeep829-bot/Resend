@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
+    "start": "npx wrangler dev --config wrangler.jsonc",
+    "dev": "npx wrangler dev --config wrangler.jsonc",
     "test": "node --test"
   },
   "dependencies": {
