@@ -13,6 +13,10 @@ export function namespaceSql(sql) {
     const escaped = table.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const pattern = new RegExp("(\\b(?:FROM|JOIN|INTO|UPDATE|REFERENCES|TABLE)\\s+)(?:(?:main)\\.)?"+escaped+"\\b", "gi");
     output = output.replace(pattern, (_, prefix) => prefix + "sv_" + table);
+    // Also rewrite qualified column references such as
+    // auth_rate_limits.blocked_until in UPSERT expressions.
+    const qualifier = new RegExp("\\b" + escaped + "\\.", "gi");
+    output = output.replace(qualifier, "sv_" + table + ".");
   }
   return output;
 }
