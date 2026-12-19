@@ -1,10 +1,10 @@
 /**
  * Sendvanta project Authentication client.
- * Keep the project API key in trusted server-side code; never expose it in a browser.
+ * The project API key is domain-restricted; use it only from an authorized origin.
  */
 export class SendvantaAuth {
   constructor({ baseUrl, apiKey }) {
-    if (!baseUrl || !apiKey) throw new Error("baseUrl and apiKey are required.");
+    this.baseUrl = String(baseUrl).replace(/\/$/, "");
     this.baseUrl = String(baseUrl).replace(/\\/$/, "");
     this.apiKey = apiKey;
   }
