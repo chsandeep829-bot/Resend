@@ -1,6 +1,6 @@
 # Sendvanta — by Sandeep Developments
 
-Sendvanta is a multi-user email workspace built on Cloudflare Workers, Workers Static Assets, and Cloudflare D1. Every person signs in to their own workspace. Gmail mailboxes, API keys, user-created templates, contacts, and activity logs are scoped to that signed-in user.
+Sendvanta is a multi-user email workspace built on Cloudflare Workers, Workers Static Assets, and an isolated Turso/libSQL database. Every person signs in to their own workspace. Gmail mailboxes, API keys, user-created templates, contacts, and activity logs are scoped to that signed-in user.
 
 ## Product and production URLs
 
@@ -43,7 +43,7 @@ Sendvanta provides shared system templates and private user-created templates.
 - `api_key_created` — notify a user that an API key was created.
 - `usage_milestone` — notify about a mailbox sending milestone.
 
-System templates are stored centrally and are available to all signed-in users. Registration and other system notifications use the shared templates and the administrator-configured transactional provider. Sendvanta's own password-reset email is delivered through its Sendvanta Email API using the server-side `SENDVANTA_API_KEY`; the key owner must have a Gmail mailbox connected. Users do not need to supply an API key to request a password reset.
+System templates are stored centrally and are available to all signed-in users. Registration and other system notifications use the shared templates and the administrator-configured transactional provider. Sendvanta prefers Resend using `RESEND_API_KEY` and `RESEND_FROM_EMAIL`, so account verification and password-reset delivery do not depend on a user account or connected Gmail mailbox. The legacy `SENDVANTA_API_KEY` Gmail-backed route remains as a fallback only.
 
 Template variables use `{{variable_name}}` placeholders. HTML templates are sent as multipart/alternative messages with a plain-text fallback. Values inserted into HTML are HTML-escaped.
 
@@ -134,11 +134,11 @@ Secrets:
 - `TOKEN_ENCRYPTION_KEY` (64 hexadecimal characters / 32 random bytes)
 - `TURNSTILE_SECRET`
 - `RESEND_API_KEY` (administrator-owned provider key used for registration and other system notifications)
-- `SENDVANTA_API_KEY` (Sendvanta API key used to deliver Sendvanta's own password-reset emails through the Gmail mailbox connected to the key owner)
+- `RESEND_API_KEY` (Resend transactional email API key; recommended for registration verification and password resets)\n- `RESEND_FROM_EMAIL` (sender identity verified in Resend, e.g. `Sendvanta <no-reply@example.com>`)\n- `SENDVANTA_API_KEY` (optional legacy fallback for system email; its owner must have a connected Gmail mailbox)
 
 Variables:
 - `TURNSTILE_SITE_KEY`
-- `RESEND_FROM_EMAIL` (a sender address verified with the Resend transactional email provider)
+- `TURNSTILE_SITE_KEY` (Cloudflare Turnstile site key)
 
 The Resend API key and sender are application-wide configuration. Individual users do not enter provider credentials.
 
@@ -156,6 +156,6 @@ Google OAuth must authorize the exact production callback above. Gmail's `gmail.
 
 - `node --check worker.js` — check Worker syntax.
 - `npm test` — run source smoke tests, including browser script parsing and API/migration assertions.
-- Pushes to `main` run the GitHub Actions deployment workflow. The workflow applies migrations, deploys Worker/static assets and verifies the production health endpoint.
+- Pushes to `main` run the GitHub Actions deployment workflow. The workflow validates required auth/email configuration, syncs runtime secrets, applies the isolated migration, deploys Worker/static assets and verifies health including Turnstile and transactional email readiness.
 
 The 500-send cap is an application safety limit, not a promise of Google's quota. Gmail API sending must comply with Google policies and applicable anti-spam and privacy requirements. Obtain appropriate recipient consent and honor unsubscribe requests.
