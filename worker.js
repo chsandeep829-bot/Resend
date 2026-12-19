@@ -622,10 +622,6 @@ async function handle(request, env) {
     if (!settings || !settings.email_password_enabled) return json({ error:"Email/Password sign-in is disabled for this project." },403);
     let body = {};
     if (request.method === "POST") { try { body = await request.json(); } catch { return json({ error:"Invalid JSON body." },400); } }
-    const email = String(body.email || "").trim().toLowerCase();
-    const password = String(body.password || "");
-    if (!/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(email) || email.length > 254) return json({ error:"Enter a valid email address." },400);
-    if (password.length < 8 || password.length > 128) return json({ error:"Password must be 8 to 128 characters." },400);
     const action = url.pathname.slice("/v1/auth/".length);
     if (action === "session") {
       const token = String(body.token || "");
@@ -635,6 +631,10 @@ async function handle(request, env) {
       return json({ user:{ id:session.id,email:session.email,name:session.name || "" },expires_at:session.expires_at });
     }
     if (action !== "signup" && action !== "login") return json({ error:"Authentication endpoint not found." },404);
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    if (!/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(email) || email.length > 254) return json({ error:"Enter a valid email address." },400);
+    if (password.length < 8 || password.length > 128) return json({ error:"Password must be 8 to 128 characters." },400);
     if (!(await consumeAuthLimit(env,"project-auth:"+projectKey.project_id+":"+email,10,900))) return json({ error:"Too many authentication attempts. Try again later.",code:"RATE_LIMITED" },429);
     let identity = await env.DB.prepare("SELECT id,email,name,password_salt,password_hash,created_at FROM auth_identities WHERE project_id=? AND email=?").bind(projectKey.project_id,email).first();
     if (action === "signup") {
