@@ -232,3 +232,38 @@ test("project Authentication SDK supports Google and GitHub OAuth callbacks", as
   const script = sdk.replace("export class SendvantaAuth", "class SendvantaAuth");
   assert.doesNotThrow(() => new Function(script));
 });
+
+test("Email API is grouped under Email settings, not Authentication, and Authentication setup docs exist", async () => {
+  const authMenu = html.slice(html.indexOf('id="authenticationMenu"'), html.indexOf('id="emailMenu"'));
+  const emailMenu = html.slice(html.indexOf('id="emailMenu"'), html.indexOf('class="notification-panel"'));
+  assert.doesNotMatch(authMenu, /data-page="api"|Email API keys/);
+  assert.match(emailMenu, /data-page="api">Email API/);
+  assert.match(html, /id="settings"[\s\S]*?Manage Email API/);
+  assert.match(html, /Authentication setup guide/);
+  const authDocs = await readFile(new URL("../AUTHENTICATION.md", import.meta.url), "utf8");
+  assert.match(authDocs, /Google and GitHub sign-in/);
+  assert.match(authDocs, /publishable project key/);
+  assert.match(authDocs, /does \*\*not yet\*\* include project-level email verification/);
+  assert.match(authDocs, /Email API key/);
+});
+
+test("project Authentication keeps session validation and logout available when password auth is disabled", () => {
+  const route = worker.slice(worker.indexOf('if (url.pathname.startsWith("/v1/auth/"))'), worker.indexOf("// Project-scoped Authentication management"));
+  assert.match(route, /if \(action === "logout"\)/);
+  assert.match(route, /if \(action === "session"\)/);
+  assert.match(route, /if \(action !== "signup" && action !== "login"\)/);
+  assert.ok(route.indexOf('if (action === "logout")') < route.indexOf('SELECT email_password_enabled FROM auth_project_settings'));
+  assert.match(route, /project-auth-ip:/);
+  assert.match(route, /project-auth:/);
+});
+
+test("Authentication SDK validates configuration and exposes reusable auth operations", async () => {
+  const sdk = await readFile(new URL("../public/sendvanta-auth.js", import.meta.url), "utf8");
+  for (const method of ["signUp", "signIn", "signInWithGoogle", "signInWithGitHub", "completeOAuthRedirect", "getSession", "signOut"]) {
+    assert.match(sdk, new RegExp(method));
+  }
+  assert.match(sdk, /HTTPS/);
+  assert.match(sdk, /error\.status = response.status/);
+  const script = sdk.replace("export class SendvantaAuth", "class SendvantaAuth");
+  assert.doesNotThrow(() => new Function(script));
+});
