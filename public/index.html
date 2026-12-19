@@ -582,7 +582,8 @@ document.addEventListener("pointerdown",event=>{const control=event.target.close
 function go(page){document.querySelectorAll('.page').forEach(el=>el.classList.toggle('show',el.id===page));document.querySelectorAll('#menuPanel [data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===page));$('menuPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded','false');$('notificationPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded','false');}
 $('menuButton').addEventListener('click',()=>{const open=$('menuPanel').classList.toggle('open');$('notificationPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded',String(open));$('notificationButton').setAttribute('aria-expanded','false')});
 $('notificationButton').addEventListener('click',()=>{const open=$('notificationPanel').classList.toggle('open');$('menuPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded',String(open));$('menuButton').setAttribute('aria-expanded','false')});
-$('menuPanel').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)go(b.dataset.page)});\ndocument.querySelectorAll('[data-menu-group]').forEach(toggle=>toggle.addEventListener('click',()=>{
+$('menuPanel').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)go(b.dataset.page)});
+document.querySelectorAll('[data-menu-group]').forEach(toggle=>toggle.addEventListener('click',()=>{
  const name=toggle.dataset.menuGroup;
  const submenu=$(name+'Menu');
  const open=toggle.getAttribute('aria-expanded')!=='true';
