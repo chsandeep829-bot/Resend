@@ -12,6 +12,8 @@ try {
   await client.executeMultiple(authProjectsSql);
   const authIdentitiesSql = await readFile(new URL("../migrations/0009_auth_identities.sql", import.meta.url), "utf8");
   await client.executeMultiple(authIdentitiesSql);
+  const authOAuthSql = await readFile(new URL("../migrations/0010_auth_oauth_states.sql", import.meta.url), "utf8");
+  await client.executeMultiple(authOAuthSql);
   const rateLimitColumns = await client.execute("PRAGMA table_info(sv_auth_rate_limits)");
   if (!rateLimitColumns.rows.some((row) => row.name === "blocked_until")) {
     await client.execute("ALTER TABLE sv_auth_rate_limits ADD COLUMN blocked_until INTEGER NOT NULL DEFAULT 0");
