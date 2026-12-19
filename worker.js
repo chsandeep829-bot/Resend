@@ -830,7 +830,7 @@ async function handle(request, env) {
 }
 export default { async fetch(request, env) {
   const requestUrl = new URL(request.url);
-  const routePath = requestUrl.pathname.replace(/\\/+$/, "") || "/";
+  const routePath = requestUrl.pathname.replace(/\/+$/, "") || "/";
   const isEmailsApi = routePath === "/v1/emails";
   const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
