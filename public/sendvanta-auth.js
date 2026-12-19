@@ -5,7 +5,6 @@
 export class SendvantaAuth {
   constructor({ baseUrl, apiKey }) {
     this.baseUrl = String(baseUrl).replace(/\/$/, "");
-    this.baseUrl = String(baseUrl).replace(/\\/$/, "");
     this.apiKey = apiKey;
   }
   async request(action, payload = {}) {
@@ -22,6 +21,32 @@ export class SendvantaAuth {
       throw error;
     }
     return data;
+  }
+  getOAuthUrl(provider, { projectId, redirectUri } = {}) {
+    if (!["google", "github"].includes(provider)) throw new Error("Provider must be google or github.");
+    if (!projectId || !redirectUri) throw new Error("projectId and redirectUri are required.");
+    const url = new URL(this.baseUrl + "/v1/auth/oauth/" + provider);
+    url.searchParams.set("project_id", projectId);
+    url.searchParams.set("redirect_uri", redirectUri);
+    return url.toString();
+  }
+  signInWithGoogle(options) {
+    if (typeof window === "undefined") throw new Error("Google sign-in must run in a browser.");
+    window.location.assign(this.getOAuthUrl("google", options));
+  }
+  signInWithGitHub(options) {
+    if (typeof window === "undefined") throw new Error("GitHub sign-in must run in a browser.");
+    window.location.assign(this.getOAuthUrl("github", options));
+  }
+  exchangeOAuthCode(code) { return this.request("oauth/exchange", { code }); }
+  async completeOAuthRedirect() {
+    if (typeof window === "undefined") throw new Error("OAuth callback handling must run in a browser.");
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get("code");
+    if (!code) return null;
+    url.searchParams.delete("code");
+    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+    return this.exchangeOAuthCode(code);
   }
   signUp({ email, password, name = "" }) { return this.request("signup", { email, password, name }); }
   signIn({ email, password }) { return this.request("login", { email, password }); }
