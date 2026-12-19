@@ -288,7 +288,6 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
     <button type="button" class="menu-group-toggle" data-menu-group="authentication" aria-expanded="false" aria-controls="authenticationMenu">Authentication <span aria-hidden="true">＋</span></button>
     <div class="menu-submenu" id="authenticationMenu" hidden>
       <button data-page="authProjects">Projects</button>
-      <button data-page="api">Email API keys</button>
     </div>
     <button type="button" class="menu-group-toggle" data-menu-group="email" aria-expanded="false" aria-controls="emailMenu">Email <span aria-hidden="true">＋</span></button>
     <div class="menu-submenu" id="emailMenu" hidden>
@@ -299,6 +298,7 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
       <button data-page="notifications">Notifications</button>
       <button data-page="templates">Templates</button>
       <button data-page="contacts">Contacts</button>
+      <button data-page="api">Email API</button>
       <button data-page="settings">Settings</button>
     </div>
   </nav>
@@ -355,7 +355,8 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
 </section>
 
 <section class="page" id="settings">
-  <div class="heading"><div><div class="eyebrow">PREFERENCES</div><h1>Settings.</h1><p class="sub">Manage connected accounts, sending defaults and workspace alerts.</p></div></div>
+  <div class="heading"><div><div class="eyebrow">EMAIL / SETTINGS</div><h1>Settings.</h1><p class="sub">Manage connected accounts, sending defaults, API access and workspace alerts.</p></div></div>
+  <article class="card section"><div class="switchrow"><div><h2 class="section-title">Email API</h2><p class="hint">Create and revoke Email API keys, view request examples, and read integration documentation.</p></div><button class="btn dark" type="button" onclick="go('api');loadApiKeys()">Manage Email API →</button></div></article>
   <div class="two-col">
     <article class="card"><h2 class="section-title">Sending preferences</h2>
       <div class="field"><label for="defaultAccount">DEFAULT SENDING ACCOUNT</label><select id="defaultAccount"><option value="">No account connected</option></select></div>
@@ -403,7 +404,7 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
 </section>
 
 <section class="page" id="api">
- <div class="heading"><div><div class="eyebrow">DEVELOPER TOOLS</div><h1>API keys.</h1><p class="sub">Create revocable keys for the Sendvanta Email API. A secret is shown only once.</p></div></div>
+ <div class="heading"><div><div class="eyebrow">DEVELOPER TOOLS</div><h1>Email API.</h1><p class="sub">Manage sending credentials, API examples and integration documentation.</p></div></div>
  <div class="two-col"><article class="card"><h2 class="section-title">Create API key</h2><div class="field"><label for="apiKeyName">KEY NAME</label><input id="apiKeyName" maxlength="80" placeholder="Production integration"></div><button class="btn dark" onclick="createApiKey()">＋ Create key</button><div id="newApiKey" class="notice section" hidden><b>Copy this key now</b><p id="newApiKeyValue" style="overflow-wrap:anywhere"></p><button class="btn gold" onclick="copyNewApiKey()">Copy API key</button></div></article>
  <article class="card"><h2 class="section-title">Send email API</h2><p class="hint">POST <code>/v1/emails</code> with <code>Authorization: Bearer YOUR_API_KEY</code>. Send either a regular message (<code>to</code>, <code>subject</code>, <code>text</code>) or a shared template (<code>to</code>, <code>template_key</code>, optional <code>variables</code>). You can also use your own saved template with <code>template_id</code>. Optional <code>account_id</code> selects a connected Gmail mailbox. Sender is always the selected Gmail mailbox.</p><pre id="apiExample" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#092238;color:#dff8ff;padding:12px;border-radius:8px;font-size:11px">{"to":"recipient@example.com","template_key":"confirm_registration","variables":{"user_email":"recipient@example.com","verify_url":"https://example.com/verify-email?token=..."}}</pre><button class="btn" type="button" onclick="copyApiExample()">Copy API example</button></article></div>
  <article class="card section"><h2 class="section-title">Your API keys</h2><div id="apiKeyList" class="empty">Loading API keys…</div></article>
@@ -419,7 +420,7 @@ iZ1/8dq/gKETrVg60Su18zjIhG4jKHUrxpAXnkZfB5CR9MVbql39o2sqpHgc
    <ol>
     <li>Sign in to Sendvanta at <code>https://sendvanta.s-d.us.ci</code>.</li>
     <li>Open <b>Gmail accounts</b> and connect a Gmail mailbox using Google authorization. Sending will not work until at least one mailbox is connected.</li>
-    <li>Open <b>API keys</b>, enter a recognizable key name (for example, Production website), and click <b>Create key</b>.</li>
+    <li>Open <b>Email → Email API</b>, enter a recognizable key name (for example, Production website), and click <b>Create key</b>.</li>
     <li>Copy the new <code>sv_live_...</code> key immediately and store it in your server's secret manager or environment variable, such as <code>SENDVANTA_API_KEY</code>. The full key is displayed only once. If lost, revoke it and create another.</li>
     <li>Keep the key on your backend only. Never put it in browser JavaScript, a mobile app bundle, public repository, URL, or client-side environment variable.</li>
     <li>Optionally create reusable private templates under <b>Templates</b>. Their IDs are usable only with API keys owned by that same Sendvanta user.</li>
@@ -660,7 +661,7 @@ function copyAuthProjectKey(){copyTextToClipboard($('newAuthProjectKeyValue').te
 function go(page){document.querySelectorAll('.page').forEach(el=>el.classList.toggle('show',el.id===page));document.querySelectorAll('#menuPanel [data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===page));$('menuPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded','false');$('notificationPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded','false');}
 $('menuButton').addEventListener('click',()=>{const open=$('menuPanel').classList.toggle('open');$('notificationPanel').classList.remove('open');$('menuButton').setAttribute('aria-expanded',String(open));$('notificationButton').setAttribute('aria-expanded','false')});
 $('notificationButton').addEventListener('click',()=>{const open=$('notificationPanel').classList.toggle('open');$('menuPanel').classList.remove('open');$('notificationButton').setAttribute('aria-expanded',String(open));$('menuButton').setAttribute('aria-expanded','false')});
-$('menuPanel').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b){go(b.dataset.page);if(b.dataset.page==='authProjects')loadAuthProjects()}});
+$('menuPanel').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b){go(b.dataset.page);if(b.dataset.page==='authProjects')loadAuthProjects();if(b.dataset.page==='api')loadApiKeys()}});
 document.querySelectorAll('[data-menu-group]').forEach(toggle=>toggle.addEventListener('click',()=>{
  const name=toggle.dataset.menuGroup;
  const submenu=$(name+'Menu');
